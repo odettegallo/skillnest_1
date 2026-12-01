@@ -1,8 +1,8 @@
 from unittest.mock import patch, Mock
 import pytest
 import requests
-from core import try_api
-from core.try_api import (
+from core import client_api
+from core.client_api import (
     enviar_peticion_con_fallback,
     registrar_costo,
 )
@@ -78,7 +78,7 @@ def test_con_reintento_no_reintenta_value_error():
 
 def test_registrar_costo_acumula():
     """Verifica que el registro de costos sume correctamente en la variable global de sesión."""
-    try_api.costo_total_sesion = 0.0
+    client_api.costo_total_sesion = 0.0
     datos_simulados = {
         "usageMetadata": {
             "promptTokenCount": 1_000,
@@ -86,11 +86,11 @@ def test_registrar_costo_acumula():
         }
     }
     
-    costo_inicial = try_api.costo_total_sesion
+    costo_inicial = client_api.costo_total_sesion
     costo_operacion = registrar_costo(datos_simulados, "gemini-3.5-flash")
     
     assert costo_operacion > 0
-    assert try_api.costo_total_sesion > costo_inicial
+    assert client_api.costo_total_sesion > costo_inicial
 
 
 def test_consultar_modelo_convierte_error():

@@ -1,5 +1,3 @@
-"""Casos de prueba para la API de evaluaciones."""
-
 ANTECEDENTES_LARGOS = "A" * 1100
 
 SOLICITUD_VALIDA = {
@@ -20,6 +18,24 @@ SOLICITUD_VALIDA = {
     },
 }
 
+SOLICITUD_RIESGO_ALTO = {
+    "solicitud_id": "SOL-2026-002",
+    "empresa": "Comercial Andina Ltda",
+    "tipo_operacion": "factoring",
+    "monto_solicitado": 200_000_000.0,
+    "antecedentes": "Resultado sin aprobacion directa por indicadores criticos en rojo.",
+    "finanzas": {
+        "activo_corriente": 20_000_000.0,    # liquidez = 0.25 (ROJO < 1.0)
+        "pasivo_corriente": 80_000_000.0,
+        "pasivo_total": 450_000_000.0,      # endeudamiento = 4.50 (ROJO > 2.5)
+        "patrimonio": 100_000_000.0,
+        "deuda_financiera": 300_000_000.0,  # deuda/ebitda = 6.00 (ROJO > 4.0)
+        "ebitda": 50_000_000.0,
+        "flujo_caja_disponible": 10_000_000.0,  # dscr = 0.25 (ROJO < 1.1)
+        "servicio_deuda": 40_000_000.0,
+    },
+}
+
 REVISION_VALIDA = {
     "decision": "aprobar",
     "justificacion": "Se aprueba con seguimiento mensual del caso simulado.",
@@ -27,10 +43,10 @@ REVISION_VALIDA = {
 }
 
 CASOS = [
-    # Casos válidos (V-)
+    # Válidos (V-)
     {
         "id": "V-01",
-        "descripcion": "evaluacion valida con alerta AMARILLO en pausa de revision humana",
+        "descripcion": "evaluacion valida con alerta AMARILLO en revision humana",
         "metodo": "POST",
         "ruta": "/evaluaciones",
         "json": SOLICITUD_VALIDA,
@@ -39,6 +55,15 @@ CASOS = [
     },
     {
         "id": "V-02",
+        "descripcion": "evaluacion valida con alerta ROJO sin revision humana pendiente",
+        "metodo": "POST",
+        "ruta": "/evaluaciones",
+        "json": SOLICITUD_RIESGO_ALTO,
+        "estado": 200,
+        "contiene": "ROJO",
+    },
+    {
+        "id": "V-03",
         "descripcion": "revision humana aprobando una evaluacion existente",
         "metodo": "POST",
         "ruta": "/evaluaciones/SOL-2026-001/revision",
@@ -47,14 +72,14 @@ CASOS = [
         "contiene": '"estado":"aprobado"',
     },
     {
-        "id": "V-03",
+        "id": "V-04",
         "descripcion": "comprobacion de salud del servicio",
         "metodo": "GET",
         "ruta": "/salud",
         "estado": 200,
         "contiene": '"estado":"ok"',
     },
-    # Casos inválidos (I-)
+    # Inválidos (I-)
     {
         "id": "I-01",
         "descripcion": "falta el campo empresa",
