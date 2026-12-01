@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CREDIA - Memo de Riesgo Automatizado</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-navy: #0B192C;
+            --secondary-navy: #1E3E62;
+            --gold-accent: #D4AF37;
+            --gold-hover: #B59328;
+            --bg-light: #F4F6F9;
+            --card-bg: #FFFFFF;
+            --text-dark: #1E293B;
+            --text-muted: #64748B;
+            --border-color: #E2E8F0;
+            --status-green: #10B981;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
+        body { background-color: var(--bg-light); color: var(--text-dark); display: flex; height: 100vh; overflow: hidden; }
+
+        .sidebar { width: 260px; background-color: var(--primary-navy); color: white; display: flex; flex-direction: column; }
+        .logo-container { padding: 24px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, var(--gold-accent), #FFF); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--primary-navy); font-weight: bold; font-size: 20px; }
+        .logo-text { font-size: 24px; font-weight: 800; }
+        .logo-text span { color: var(--gold-accent); }
+        .nav-menu { padding: 20px 0; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 14px; padding: 14px 24px; color: #94A3B8; text-decoration: none; font-size: 14px; font-weight: 500; border-left: 4px solid transparent; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(255,255,255,0.05); color: white; border-left-color: var(--gold-accent); }
+        .nav-item i { font-size: 18px; width: 20px; text-align: center; }
+
+        .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+        .top-header { background-color: var(--card-bg); height: 70px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); }
+        .page-title h1 { font-size: 22px; color: var(--primary-navy); font-weight: 700; }
+
+        .content-area { padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+
+        .document-container { background: var(--card-bg); border-radius: 10px; border: 1px solid var(--border-color); padding: 40px; box-shadow: 0 4px 6px rgba(0,0,0,0.02); }
+        .doc-header { border-bottom: 2px solid var(--primary-navy); padding-bottom: 20px; margin-bottom: 28px; display: flex; justify-content: space-between; align-items: flex-start; }
+        .doc-title h2 { color: var(--primary-navy); font-size: 22px; font-weight: 800; text-transform: uppercase; }
+        .doc-title p { color: var(--gold-accent); font-weight: 700; font-size: 13px; }
+        .ai-badge { background: #E0E7FF; color: #3730A3; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+
+        .section-title { font-size: 15px; color: var(--primary-navy); font-weight: 700; border-left: 4px solid var(--gold-accent); padding-left: 10px; margin: 24px 0 12px 0; background: #F8FAFC; padding-top: 6px; padding-bottom: 6px; }
+        .text-body { font-size: 14px; line-height: 1.6; color: #334155; margin-bottom: 12px; }
+
+        .swot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+        .swot-box { padding: 16px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .swot-box.f { background: #F0FDF4; border-color: #BBF7D0; }
+        .swot-box.d { background: #FEF2F2; border-color: #FECACA; }
+        .swot-box h5 { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+
+        .action-bar { display: flex; justify-content: flex-end; gap: 16px; margin-top: 24px; }
+        .btn-outline { border: 1px solid var(--primary-navy); color: var(--primary-navy); background: white; padding: 12px 24px; border-radius: 6px; font-weight: 700; cursor: pointer; text-decoration: none; }
+        .btn-gold { background: linear-gradient(135deg, var(--gold-accent), var(--gold-hover)); color: var(--primary-navy); border: none; padding: 12px 24px; border-radius: 6px; font-weight: 700; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="logo-container">
+            <div class="logo-icon"><i class="fa-solid fa-chart-line"></i></div>
+            <div class="logo-text">Cred<span>IA</span></div>
+        </div>
+        <div class="nav-menu">
+            <a href="1_dashboard_ejecutivo.html" class="nav-item"><i class="fa-solid fa-house"></i> Dashboard</a>
+            <a href="2_carga_documentos.html" class="nav-item"><i class="fa-solid fa-file-arrow-up"></i> Nueva Solicitud</a>
+            <a href="3_analisis_financiero.html" class="nav-item"><i class="fa-solid fa-calculator"></i> Análisis IA</a>
+            <a href="4_memo_riesgo_ia.html" class="nav-item active"><i class="fa-solid fa-file-invoice"></i> Memos de Riesgo</a>
+            <a href="5_decision_fast_track.html" class="nav-item"><i class="fa-solid fa-bolt"></i> Fast-Track</a>
+        </div>
+    </div>
+
+    <div class="main-wrapper">
+        <div class="top-header">
+            <div class="page-title">
+                <h1>Borrador de Memo de Riesgo Generado por IA</h1>
+                <p>Generado automáticamente con Azure OpenAI + python-docx en 3 minutos</p>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="document-container">
+                <div class="doc-header">
+                    <div class="doc-title">
+                        <h2>Memo de Evaluación de Riesgo Crediticio</h2>
+                        <p>Plataforma CredIA • Renovación de Líneas y Capital de Trabajo</p>
+                    </div>
+                    <div class="ai-badge">
+                        <i class="fa-solid fa-microchip"></i> Generado por Azure OpenAI GPT-4
+                    </div>
+                </div>
+
+                <div class="section-title">1. Identificación del Deudor y Estructura</div>
+                <p class="text-body">
+                    <strong>Razón Social:</strong> Empresa Ejemplo S.A. | <strong>RUT:</strong> 76.XXX.XXX-X <br>
+                    <strong>Giro:</strong> Manufactura Industrial | <strong>Ejecutivo Comercial:</strong> Jenny Marcela García C. <br>
+                    <strong>Socio Principal:</strong> Inversiones ABC Ltda. (60,0% participación)
+                </p>
+
+                <div class="section-title">2. Resumen Cualitativo Integrado (Análisis FODA IA)</div>
+                <div class="swot-grid">
+                    <div class="swot-box f">
+                        <h5 style="color: #166534;"><i class="fa-solid fa-shield"></i> Fortalezas Clave</h5>
+                        <ul style="font-size:12px; padding-left:16px;">
+                            <li>Más de 20 años de trayectoria con marca posicionada a nivel regional.</li>
+                            <li>Baja concentración de clientes (ninguno supera el 15% de la facturación).</li>
+                        </ul>
+                    </div>
+                    <div class="swot-box d">
+                        <h5 style="color: #991B1B;"><i class="fa-solid fa-triangle-exclamation"></i> Riesgos & Debilidades</h5>
+                        <ul style="font-size:12px; padding-left:16px;">
+                            <li>Dependencia de insumos importados expuesta al tipo de cambio USD/CLP.</li>
+                            <li>Cobertura de garantías al 95% (zona de precaución institucuional).</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="section-title">3. Estructura de Facilidades Propuestas (Total: $6.800 MM CLP)</div>
+                <p class="text-body">
+                    • <strong>Línea Revolving KdT:</strong> $2.000 MM CLP | Plazo: 12 Meses | Tasa: TAB 90 + 2.5% <br>
+                    • <strong>Crédito a Plazo Capex:</strong> $3.500 MM CLP | Plazo: 60 Meses | Tasa: TAB 180 + 3.0% <br>
+                    • <strong>Comercio Exterior:</strong> USD 500k ($500 MM CLP) | Plazo: 180 días | SOFR + 2.8%
+                </p>
+
+                <div class="section-title">4. Recomendación del Algoritmo de Riesgo</div>
+                <p class="text-body" style="background:#F0FDF4; padding:12px; border-radius:6px; border-left:4px solid #10B981;">
+                    <strong>DICTAMEN SUGERIDO: APROBADO CON OBSERVACIONES.</strong> <br>
+                    El cliente presenta excelente capacidad de pago (DSCR 1.8x) y baja probabilidad de default. Se sugiere ratificar aprobación solicitando mantener covenant de Deuda Fin/EBITDA &le; 3.5x.
+                </p>
+
+                <div class="action-bar">
+                    <button class="btn-outline"><i class="fa-solid fa-pen"></i> Editar Texto</button>
+                    <a href="5_decision_fast_track.html" class="btn-gold">Enviar a Comité / Fast-Track <i class="fa-solid fa-paper-plane"></i></a>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

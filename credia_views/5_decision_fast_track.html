@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CREDIA - Matriz de Decisión & Fast Track</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-navy: #0B192C;
+            --secondary-navy: #1E3E62;
+            --gold-accent: #D4AF37;
+            --gold-hover: #B59328;
+            --bg-light: #F4F6F9;
+            --card-bg: #FFFFFF;
+            --text-dark: #1E293B;
+            --text-muted: #64748B;
+            --border-color: #E2E8F0;
+            --status-green: #10B981;
+            --status-yellow: #F59E0B;
+            --status-red: #EF4444;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
+        body { background-color: var(--bg-light); color: var(--text-dark); display: flex; height: 100vh; overflow: hidden; }
+
+        .sidebar { width: 260px; background-color: var(--primary-navy); color: white; display: flex; flex-direction: column; }
+        .logo-container { padding: 24px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, var(--gold-accent), #FFF); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--primary-navy); font-weight: bold; font-size: 20px; }
+        .logo-text { font-size: 24px; font-weight: 800; }
+        .logo-text span { color: var(--gold-accent); }
+        .nav-menu { padding: 20px 0; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 14px; padding: 14px 24px; color: #94A3B8; text-decoration: none; font-size: 14px; font-weight: 500; border-left: 4px solid transparent; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(255,255,255,0.05); color: white; border-left-color: var(--gold-accent); }
+        .nav-item i { font-size: 18px; width: 20px; text-align: center; }
+
+        .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+        .top-header { background-color: var(--card-bg); height: 70px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); }
+        .page-title h1 { font-size: 22px; color: var(--primary-navy); font-weight: 700; }
+
+        .content-area { padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .decision-card { background: var(--card-bg); border-radius: 10px; border: 2px solid var(--border-color); padding: 24px; text-align: center; position: relative; }
+        .decision-card.green { border-color: var(--status-green); }
+        .decision-card.yellow { border-color: var(--status-yellow); }
+        .decision-card.red { border-color: var(--status-red); }
+
+        .card-icon { width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; margin: 0 auto 16px auto; }
+        .green .card-icon { background: #E6F4EA; color: var(--status-green); }
+        .yellow .card-icon { background: #FEF7E0; color: var(--status-yellow); }
+        .red .card-icon { background: #FEE2E2; color: var(--status-red); }
+
+        .decision-title { font-size: 16px; font-weight: 800; color: var(--primary-navy); margin-bottom: 8px; }
+        .decision-desc { font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 16px; }
+
+        .card-footer-status { font-size: 13px; font-weight: 700; padding: 8px; border-radius: 6px; }
+        .green .card-footer-status { background: #E6F4EA; color: #137333; }
+        .yellow .card-footer-status { background: #FEF7E0; color: #B06000; }
+        .red .card-footer-status { background: #FEE2E2; color: #991B1B; }
+
+        .cross-sell-banner { background: linear-gradient(135deg, var(--primary-navy), var(--secondary-navy)); color: white; padding: 28px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .cross-sell-info h3 { font-size: 18px; color: var(--gold-accent); margin-bottom: 6px; }
+        .cross-sell-info p { font-size: 13px; color: #CBD5E1; }
+        .btn-gold { background: linear-gradient(135deg, var(--gold-accent), var(--gold-hover)); color: var(--primary-navy); border: none; padding: 12px 24px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="logo-container">
+            <div class="logo-icon"><i class="fa-solid fa-chart-line"></i></div>
+            <div class="logo-text">Cred<span>IA</span></div>
+        </div>
+        <div class="nav-menu">
+            <a href="1_dashboard_ejecutivo.html" class="nav-item"><i class="fa-solid fa-house"></i> Dashboard</a>
+            <a href="2_carga_documentos.html" class="nav-item"><i class="fa-solid fa-file-arrow-up"></i> Nueva Solicitud</a>
+            <a href="3_analisis_financiero.html" class="nav-item"><i class="fa-solid fa-calculator"></i> Análisis IA</a>
+            <a href="4_memo_riesgo_ia.html" class="nav-item"><i class="fa-solid fa-file-invoice"></i> Memos de Riesgo</a>
+            <a href="5_decision_fast_track.html" class="nav-item active"><i class="fa-solid fa-bolt"></i> Fast-Track</a>
+        </div>
+    </div>
+
+    <div class="main-wrapper">
+        <div class="top-header">
+            <div class="page-title">
+                <h1>Matriz de Decisión Automatizada (Fast-Track)</h1>
+                <p>Motor de Semáforos Inteligentes y Reglas de Regulación Bancaria</p>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="grid-3">
+                <div class="decision-card green">
+                    <div class="card-icon"><i class="fa-solid fa-bolt"></i></div>
+                    <div class="decision-title">Aprobación Automática (A)</div>
+                    <div class="decision-desc">Todos los indicadores en VERDE. Sin alertas DICOM ni AML. Cupo emitido en minutos.</div>
+                    <div class="card-footer-status">0.8% del Portafolio</div>
+                </div>
+
+                <div class="decision-card yellow">
+                    <div class="card-icon"><i class="fa-solid fa-user-check"></i></div>
+                    <div class="decision-title">Revisión Humana (B)</div>
+                    <div class="decision-desc">Al menos un indicador en AMARILLO. El sistema solicita justificación breve al ejecutivo.</div>
+                    <div class="card-footer-status">Caso Actual: Empresa Ejemplo S.A.</div>
+                </div>
+
+                <div class="decision-card red">
+                    <div class="card-icon"><i class="fa-solid fa-ban"></i></div>
+                    <div class="decision-title">Rechazo Automático (C)</div>
+                    <div class="decision-desc">Alertas críticas AML, patrimonio negativo o protestos graves. Resguardo automático del balance.</div>
+                    <div class="card-footer-status">Protección Activa</div>
+                </div>
+            </div>
+
+            <div class="cross-sell-banner">
+                <div class="cross-sell-info">
+                    <h3><i class="fa-solid fa-credit-card"></i> Módulo Adicional: Tarjetas de Crédito Corporativas</h3>
+                    <p>Al aprobar el cupo de Capital de Trabajo, el motor pre-aprueba proactivamente una Tarjeta Corporativa sin costo ni desarrollo adicional.</p>
+                </div>
+                <button class="btn-gold"><i class="fa-solid fa-circle-check"></i> Pre-Aprobar Tarjeta $50 MM</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

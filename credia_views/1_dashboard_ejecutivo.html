@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CREDIA - Dashboard Ejecutivo</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-navy: #0B192C;
+            --secondary-navy: #1E3E62;
+            --gold-accent: #D4AF37;
+            --gold-hover: #B59328;
+            --bg-light: #F4F6F9;
+            --card-bg: #FFFFFF;
+            --text-dark: #1E293B;
+            --text-muted: #64748B;
+            --border-color: #E2E8F0;
+            --status-green: #10B981;
+            --status-yellow: #F59E0B;
+            --status-red: #EF4444;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
+        body { background-color: var(--bg-light); color: var(--text-dark); display: flex; height: 100vh; overflow: hidden; }
+
+        /* Sidebar */
+        .sidebar { width: 260px; background-color: var(--primary-navy); color: white; display: flex; flex-direction: column; }
+        .logo-container { padding: 24px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, var(--gold-accent), #FFF); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--primary-navy); font-weight: bold; font-size: 20px; }
+        .logo-text { font-size: 24px; font-weight: 800; letter-spacing: 0.5px; }
+        .logo-text span { color: var(--gold-accent); }
+        .nav-menu { padding: 20px 0; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 14px; padding: 14px 24px; color: #94A3B8; text-decoration: none; font-size: 14px; font-weight: 500; transition: all 0.2s; border-left: 4px solid transparent; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(255,255,255,0.05); color: white; border-left-color: var(--gold-accent); }
+        .nav-item i { font-size: 18px; width: 20px; text-align: center; }
+        .user-profile { padding: 20px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; gap: 12px; }
+        .avatar { width: 40px; height: 40px; border-radius: 50%; background-color: var(--gold-accent); color: var(--primary-navy); font-weight: bold; display: flex; align-items: center; justify-content: center; }
+        .user-info h4 { font-size: 14px; color: white; }
+        .user-info p { font-size: 12px; color: #94A3B8; }
+
+        /* Main Content */
+        .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+        .top-header { background-color: var(--card-bg); height: 70px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); }
+        .page-title h1 { font-size: 22px; color: var(--primary-navy); font-weight: 700; }
+        .page-title p { font-size: 13px; color: var(--text-muted); }
+        .header-actions { display: flex; align-items: center; gap: 20px; }
+        .btn-gold { background: linear-gradient(135deg, var(--gold-accent), var(--gold-hover)); color: var(--primary-navy); border: none; padding: 10px 20px; border-radius: 6px; font-weight: 700; font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 8px; text-decoration: none; box-shadow: 0 2px 4px rgba(212, 175, 55, 0.2); }
+        .btn-gold:hover { opacity: 0.95; }
+
+        .content-area { padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+
+        /* KPI Cards */
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+        .kpi-card { background: var(--card-bg); padding: 20px; border-radius: 10px; border: 1px solid var(--border-color); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .kpi-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .kpi-title { font-size: 13px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .kpi-icon { width: 38px; height: 38px; border-radius: 8px; background: #F1F5F9; color: var(--secondary-navy); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .kpi-value { font-size: 26px; font-weight: 800; color: var(--primary-navy); margin-bottom: 6px; }
+        .kpi-subtext { font-size: 12px; color: var(--status-green); font-weight: 600; display: flex; align-items: center; gap: 4px; }
+
+        /* Data Table */
+        .table-card { background: var(--card-bg); border-radius: 10px; border: 1px solid var(--border-color); overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .table-header { padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); }
+        .table-header h3 { font-size: 16px; color: var(--primary-navy); font-weight: 700; }
+        .search-box { position: relative; }
+        .search-box input { padding: 8px 16px 8px 36px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 13px; width: 260px; outline: none; }
+        .search-box i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th { background-color: #F8FAFC; padding: 14px 24px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color); }
+        td { padding: 16px 24px; font-size: 14px; border-bottom: 1px solid var(--border-color); color: var(--text-dark); }
+        tr:hover { background-color: #F8FAFC; }
+
+        .badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; display: inline-block; }
+        .badge-green { background: #E6F4EA; color: #137333; }
+        .badge-yellow { background: #FEF7E0; color: #B06000; }
+        .badge-blue { background: #E8F0FE; color: #1A73E8; }
+
+        .action-link { color: var(--secondary-navy); font-weight: 600; text-decoration: none; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+        .action-link:hover { color: var(--gold-hover); }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="logo-container">
+            <div class="logo-icon"><i class="fa-solid fa-chart-line"></i></div>
+            <div class="logo-text">Cred<span>IA</span></div>
+        </div>
+        <div class="nav-menu">
+            <a href="1_dashboard_ejecutivo.html" class="nav-item active"><i class="fa-solid fa-house"></i> Dashboard</a>
+            <a href="2_carga_documentos.html" class="nav-item"><i class="fa-solid fa-file-arrow-up"></i> Nueva Solicitud</a>
+            <a href="3_analisis_financiero.html" class="nav-item"><i class="fa-solid fa-calculator"></i> Análisis IA</a>
+            <a href="4_memo_riesgo_ia.html" class="nav-item"><i class="fa-solid fa-file-invoice"></i> Memos de Riesgo</a>
+            <a href="5_decision_fast_track.html" class="nav-item"><i class="fa-solid fa-bolt"></i> Fast-Track</a>
+        </div>
+        <div class="user-profile">
+            <div class="avatar">JG</div>
+            <div class="user-info">
+                <h4>Jenny García</h4>
+                <p>Ejecutivo Banca Grandes Empresas</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-wrapper">
+        <div class="top-header">
+            <div class="page-title">
+                <h1>Panel de Control de Renovaciones</h1>
+                <p>Plataforma de Inteligencia Artificial para Créditos de Capital de Trabajo y Factoring</p>
+            </div>
+            <div class="header-actions">
+                <a href="2_carga_documentos.html" class="btn-gold"><i class="fa-solid fa-plus"></i> Nueva Evaluación</a>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-title">Tiempo Prom. Aprobación</span>
+                        <div class="kpi-icon"><i class="fa-solid fa-clock"></i></div>
+                    </div>
+                    <div class="kpi-value">2.4 Días</div>
+                    <div class="kpi-subtext"><i class="fa-solid fa-arrow-down"></i> -88% vs Proceso Manual (23d)</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-title">Solicitudes Procesadas</span>
+                        <div class="kpi-icon"><i class="fas fa-check-circle"></i></div>
+                    </div>
+                    <div class="kpi-value">84 / 100</div>
+                    <div class="kpi-subtext"><i class="fa-solid fa-circle-check"></i> 95% dentro de SLA</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-title">Monto Colocado Año</span>
+                        <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+                    </div>
+                    <div class="kpi-value">$42.000M</div>
+                    <div class="kpi-subtext"><i class="fa-solid fa-arrow-up"></i> +$9.000M Recuperados (Churn &lt; 2%)</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-title">Revenue Rescatado</span>
+                        <div class="kpi-icon"><i class="fa-solid fa-chart-pie"></i></div>
+                    </div>
+                    <div class="kpi-value">$720M CLP</div>
+                    <div class="kpi-subtext"><i class="fa-solid fa-shield-halved"></i> ROI alcanzado en 4.5 meses</div>
+                </div>
+            </div>
+
+            <div class="table-card">
+                <div class="table-header">
+                    <h3>Solicitudes Recientes en Evaluación</h3>
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" placeholder="Buscar Empresa, RUT o Ejecutivo...">
+                    </div>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Cliente / Empresa</th>
+                            <th>RUT</th>
+                            <th>Producto</th>
+                            <th>Monto Solic.</th>
+                            <th>Score IA</th>
+                            <th>Estado Proceso</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Empresa Ejemplo S.A.</strong></td>
+                            <td>76.XXX.XXX-X</td>
+                            <td>Línea Plano &lt; 20%</td>
+                            <td>$6.800 MM</td>
+                            <td><strong style="color:#10B981;">88/100</strong></td>
+                            <td><span class="badge badge-yellow">Memo Generado (IA)</span></td>
+                            <td><a href="3_analisis_financiero.html" class="action-link">Ver Análisis <i class="fa-solid fa-arrow-right"></i></a></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Comercializadora del Sur SpA</strong></td>
+                            <td>77.123.456-7</td>
+                            <td>Factoring Recurrente</td>
+                            <td>$1.200 MM</td>
+                            <td><strong style="color:#10B981;">92/100</strong></td>
+                            <td><span class="badge badge-green">Fast-Track Aprobado</span></td>
+                            <td><a href="5_decision_fast_track.html" class="action-link">Ver Dictamen <i class="fa-solid fa-arrow-right"></i></a></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Industrias Metalúrgicas Norte Ltda.</strong></td>
+                            <td>78.987.654-3</td>
+                            <td>Capital de Trabajo</td>
+                            <td>$3.500 MM</td>
+                            <td><strong style="color:#F59E0B;">68/100</strong></td>
+                            <td><span class="badge badge-blue">Procesando EEFF (OCR)</span></td>
+                            <td><a href="2_carga_documentos.html" class="action-link">Ver Docs <i class="fa-solid fa-arrow-right"></i></a></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Agropecuaria Central S.A.</strong></td>
+                            <td>76.456.789-1</td>
+                            <td>Renovación Línea</td>
+                            <td>$2.000 MM</td>
+                            <td><strong style="color:#10B981;">85/100</strong></td>
+                            <td><span class="badge badge-yellow">En Revisión Riesgo</span></td>
+                            <td><a href="4_memo_riesgo_ia.html" class="action-link">Ver Memo <i class="fa-solid fa-arrow-right"></i></a></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

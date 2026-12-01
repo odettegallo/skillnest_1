@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CREDIA - Análisis Financiero & Ratios IA</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-navy: #0B192C;
+            --secondary-navy: #1E3E62;
+            --gold-accent: #D4AF37;
+            --gold-hover: #B59328;
+            --bg-light: #F4F6F9;
+            --card-bg: #FFFFFF;
+            --text-dark: #1E293B;
+            --text-muted: #64748B;
+            --border-color: #E2E8F0;
+            --status-green: #10B981;
+            --status-yellow: #F59E0B;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
+        body { background-color: var(--bg-light); color: var(--text-dark); display: flex; height: 100vh; overflow: hidden; }
+
+        .sidebar { width: 260px; background-color: var(--primary-navy); color: white; display: flex; flex-direction: column; }
+        .logo-container { padding: 24px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, var(--gold-accent), #FFF); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--primary-navy); font-weight: bold; font-size: 20px; }
+        .logo-text { font-size: 24px; font-weight: 800; }
+        .logo-text span { color: var(--gold-accent); }
+        .nav-menu { padding: 20px 0; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 14px; padding: 14px 24px; color: #94A3B8; text-decoration: none; font-size: 14px; font-weight: 500; border-left: 4px solid transparent; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(255,255,255,0.05); color: white; border-left-color: var(--gold-accent); }
+        .nav-item i { font-size: 18px; width: 20px; text-align: center; }
+
+        .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+        .top-header { background-color: var(--card-bg); height: 70px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); }
+        .page-title h1 { font-size: 22px; color: var(--primary-navy); font-weight: 700; }
+
+        .content-area { padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+
+        .client-header-card { background: var(--primary-navy); color: white; padding: 24px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .client-info h2 { font-size: 20px; color: var(--gold-accent); margin-bottom: 4px; }
+        .client-info p { font-size: 13px; color: #94A3B8; }
+        .client-metrics { display: flex; gap: 32px; }
+        .metric-item { text-align: right; }
+        .metric-item label { font-size: 11px; text-transform: uppercase; color: #94A3B8; letter-spacing: 0.5px; }
+        .metric-item div { font-size: 20px; font-weight: 700; color: white; }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .card { background: var(--card-bg); border-radius: 10px; border: 1px solid var(--border-color); padding: 24px; }
+        .card h3 { font-size: 16px; color: var(--primary-navy); margin-bottom: 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th { background: #F8FAFC; padding: 10px 14px; font-size: 11px; text-transform: uppercase; color: var(--text-muted); text-align: left; border-bottom: 1px solid var(--border-color); }
+        td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--border-color); }
+
+        .sem-green { background: #E6F4EA; color: #137333; padding: 2px 8px; border-radius: 10px; font-weight: 700; font-size: 11px; }
+        .sem-yellow { background: #FEF7E0; color: #B06000; padding: 2px 8px; border-radius: 10px; font-weight: 700; font-size: 11px; }
+
+        .btn-gold { background: linear-gradient(135deg, var(--gold-accent), var(--gold-hover)); color: var(--primary-navy); border: none; padding: 12px 24px; border-radius: 6px; font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="logo-container">
+            <div class="logo-icon"><i class="fa-solid fa-chart-line"></i></div>
+            <div class="logo-text">Cred<span>IA</span></div>
+        </div>
+        <div class="nav-menu">
+            <a href="1_dashboard_ejecutivo.html" class="nav-item"><i class="fa-solid fa-house"></i> Dashboard</a>
+            <a href="2_carga_documentos.html" class="nav-item"><i class="fa-solid fa-file-arrow-up"></i> Nueva Solicitud</a>
+            <a href="3_analisis_financiero.html" class="nav-item active"><i class="fa-solid fa-calculator"></i> Análisis IA</a>
+            <a href="4_memo_riesgo_ia.html" class="nav-item"><i class="fa-solid fa-file-invoice"></i> Memos de Riesgo</a>
+            <a href="5_decision_fast_track.html" class="nav-item"><i class="fa-solid fa-bolt"></i> Fast-Track</a>
+        </div>
+    </div>
+
+    <div class="main-wrapper">
+        <div class="top-header">
+            <div class="page-title">
+                <h1>Motor de Análisis Financiero en Tiempo Real</h1>
+                <p>Procesamiento automatizado por Pandas/Python sobre EEFF y Carpeta Tributaria</p>
+            </div>
+            <div>
+                <a href="4_memo_riesgo_ia.html" class="btn-gold">Generar Memo Azure OpenAI <i class="fa-solid fa-arrow-right"></i></a>
+            </div>
+        </div>
+
+        <div class="content-area">
+            <div class="client-header-card">
+                <div class="client-info">
+                    <h2>Empresa Ejemplo S.A.</h2>
+                    <p>RUT: 76.XXX.XXX-X • Giro: Manufactura Industrial • Segmento: Grandes Empresas</p>
+                </div>
+                <div class="client-metrics">
+                    <div class="metric-item">
+                        <label>Ventas 2025</label>
+                        <div>$5.824 MM</div>
+                    </div>
+                    <div class="metric-item">
+                        <label>EBITDA 2025</label>
+                        <div>$478 MM</div>
+                    </div>
+                    <div class="metric-item">
+                        <label>Exposición Propuesta</label>
+                        <div>$6.800 MM</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <h3><i class="fa-solid fa-chart-line"></i> Evolución Financiera Histórica (CLP MM)</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Cuenta</th>
+                                <th>2023</th>
+                                <th>2024</th>
+                                <th>2025</th>
+                                <th>Proy 2026</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Ingresos por Ventas</strong></td>
+                                <td>4.850</td>
+                                <td>5.200</td>
+                                <td>5.824</td>
+                                <td>6.500</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Margen Bruto</strong></td>
+                                <td>1.455</td>
+                                <td>1.508</td>
+                                <td>1.741</td>
+                                <td>1.950</td>
+                            </tr>
+                            <tr>
+                                <td><strong>EBITDA</strong></td>
+                                <td>420</td>
+                                <td>468</td>
+                                <td>478</td>
+                                <td>560</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Resultado Ejercicio</strong></td>
+                                <td>180</td>
+                                <td>210</td>
+                                <td>195</td>
+                                <td>240</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <h3><i class="fa-solid fa-gauge-high"></i> Ratios Clave de Riesgo</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Indicador</th>
+                                <th>Criterio</th>
+                                <th>Valor</th>
+                                <th>Semáforo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Liquidez Corriente</td>
+                                <td>&ge; 1,0x</td>
+                                <td><strong>1.6x</strong></td>
+                                <td><span class="sem-green">VERDE</span></td>
+                            </tr>
+                            <tr>
+                                <td>Endeudamiento (P/P)</td>
+                                <td>&le; 3,0x</td>
+                                <td><strong>2.4x</strong></td>
+                                <td><span class="sem-yellow">AMARILLO</span></td>
+                            </tr>
+                            <tr>
+                                <td>Deuda Fin. / EBITDA</td>
+                                <td>&le; 3,5x</td>
+                                <td><strong>2.1x</strong></td>
+                                <td><span class="sem-green">VERDE</span></td>
+                            </tr>
+                            <tr>
+                                <td>DSCR (Cobertura)</td>
+                                <td>&ge; 1,2x</td>
+                                <td><strong>1.8x</strong></td>
+                                <td><span class="sem-green">VERDE</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <h3>Evolución de Ingresos y EBITDA</h3>
+                    <canvas id="barChart" height="160"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Radar de Cobertura y Compliance (IA Score)</h3>
+                    <canvas id="radarChart" height="160"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ctxBar = document.getElementById('barChart').getContext('2d');
+        new Chart(ctxBar, {
+            type: 'bar',
+            data: {
+                labels: ['2023', '2024', '2025', 'Proy 2026'],
+                datasets: [
+                    { label: 'Ventas (MM)', data: [4850, 5200, 5824, 6500], backgroundColor: '#1E3E62' },
+                    { label: 'EBITDA (MM)', data: [420, 468, 478, 560], backgroundColor: '#D4AF37' }
+                ]
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        });
+
+        const ctxRadar = document.getElementById('radarChart').getContext('2d');
+        new Chart(ctxRadar, {
+            type: 'radar',
+            data: {
+                labels: ['Rentabilidad', 'Solvencia', 'Liquidez', 'Garantías', 'Compliance AML', 'Crecimiento'],
+                datasets: [{
+                    label: 'Puntaje Cliente',
+                    data: [82, 75, 90, 85, 98, 88],
+                    backgroundColor: 'rgba(212, 175, 55, 0.2)',
+                    borderColor: '#D4AF37',
+                    pointBackgroundColor: '#0B192C'
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { display: false } } }
+        });
+    </script>
+</body>
+</html>
