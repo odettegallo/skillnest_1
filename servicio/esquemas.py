@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 Semaforo = Literal["VERDE", "AMARILLO", "ROJO"]
 EstadoEvaluacion = Literal[
@@ -11,29 +11,31 @@ EstadoEvaluacion = Literal[
 
 
 class DatosFinancieros(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     activo_corriente: float = Field(
         gt=0,
-        description="Total de activos corrientes de la empresa solicitante.",
+        description="Total de activos corrientes de la empresa solicitante (mayor que 0).",
         examples=[120_000_000.0],
     )
     pasivo_corriente: float = Field(
         gt=0,
-        description="Total de pasivos corrientes de la empresa solicitante.",
+        description="Total de pasivos corrientes de la empresa solicitante (mayor que 0).",
         examples=[80_000_000.0],
     )
     pasivo_total: float = Field(
         ge=0,
-        description="Total de pasivos de la empresa solicitante.",
+        description="Total de pasivos de la empresa solicitante (mayor o igual a 0).",
         examples=[250_000_000.0],
     )
     patrimonio: float = Field(
         gt=0,
-        description="Patrimonio neto contable de la empresa solicitante.",
+        description="Patrimonio neto contable de la empresa solicitante (mayor que 0).",
         examples=[150_000_000.0],
     )
     deuda_financiera: float = Field(
         ge=0,
-        description="Deuda financiera total vigente de la empresa.",
+        description="Deuda financiera total vigente de la empresa (mayor o igual a 0).",
         examples=[140_000_000.0],
     )
     ebitda: float = Field(
@@ -46,18 +48,25 @@ class DatosFinancieros(BaseModel):
     )
     servicio_deuda: float = Field(
         gt=0,
-        description="Monto anual de capital e intereses (servicio de deuda).",
+        description="Monto anual de capital e intereses / servicio de deuda (mayor que 0).",
         examples=[45_000_000.0],
     )
 
 
 class SolicitudEvaluacion(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     solicitud_id: str = Field(
-        description="Identificador único de la solicitud crediticia simulada.",
+        min_length=3,
+        max_length=40,
+        pattern=r"^SOL-\d{4}-[A-Za-z0-9-]+$",
+        description="Identificador con formato SOL-YYYY-ID (entre 3 y 40 caracteres).",
         examples=["SOL-2026-001"],
     )
     empresa: str = Field(
-        description="Nombre o razón social ficticia de la empresa evaluada.",
+        min_length=2,
+        max_length=150,
+        description="Nombre o razón social ficticia de la empresa (entre 2 y 150 caracteres).",
         examples=["Logística del Pacífico SpA"],
     )
     tipo_operacion: Literal[
@@ -70,11 +79,13 @@ class SolicitudEvaluacion(BaseModel):
     )
     monto_solicitado: float = Field(
         gt=0,
-        description="Monto solicitado en pesos chilenos (CLP) simulados.",
+        description="Monto solicitado en pesos chilenos (CLP) simulados (mayor que 0).",
         examples=[85_000_000.0],
     )
     antecedentes: str = Field(
-        description="Resumen de antecedentes comerciales, tributarios o del caso simulado.",
+        min_length=5,
+        max_length=1000,
+        description="Resumen de antecedentes del caso simulado (entre 5 y 1000 caracteres).",
         examples=[
             "Renovación de capital de trabajo sin morosidad reportada en antecedentes simulados."
         ],
@@ -98,7 +109,7 @@ class SolicitudEvaluacion(BaseModel):
 
 class IndicadorEvaluado(BaseModel):
     nombre: str = Field(
-        description="Nombre del indicador financiero (ej. liquidez_corriente, endeudamiento_p_pat, deuda_ebitda, dscr)."
+        description="Nombre del indicador financiero (ej. liquidez_corriente, endeudamiento_p_pat, deuda_financiera_ebitda, dscr)."
     )
     valor: float = Field(
         description="Valor numérico calculado del indicador."
@@ -148,18 +159,45 @@ class ResultadoEvaluacion(BaseModel):
 
 
 class DecisionHumana(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     decision: Literal["aprobar", "rechazar"] = Field(
         description="Decisión final del revisor humano tras evaluar alertas AMARILLO.",
         examples=["aprobar"],
     )
     justificacion: str = Field(
         min_length=5,
-        description="Justificación explícita del revisor humano antes de emitir el dictamen final.",
+        max_length=600,
+        description="Justificación explícita del revisor humano (entre 5 y 600 caracteres).",
         examples=[
             "Se valida cobertura de flujo y se acepta observación AMARILLO bajo condición de seguimiento mensual."
         ],
     )
     revisor: str = Field(
-        description="Identificación o rol del analista/revisor que emite la confirmación.",
+        min_length=3,
+        max_length=80,
+        description="Identificación o rol del analista/revisor (entre 3 y 80 caracteres).",
         examples=["analista_riesgo_01"],
+    )
+
+
+class CampoInvalido(BaseModel):
+    campo: str = Field(
+        description="Campo que no cumple la regla."
+    )
+    problema: str = Field(
+        description="Qué regla incumple."
+    )
+
+
+class ErrorRespuesta(BaseModel):
+    codigo: str = Field(
+        description="Código estable del error."
+    )
+    mensaje: str = Field(
+        description="Explicación legible del error."
+    )
+    campos: list[CampoInvalido] | None = Field(
+        default=None,
+        description="Detalle por campo, si aplica."
     )

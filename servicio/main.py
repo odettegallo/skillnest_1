@@ -1,58 +1,95 @@
-from fastapi import FastAPI, HTTPException
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Path
 
 from servicio import logica
+from servicio.errores import registrar
 from servicio.esquemas import (
     DecisionHumana,
+    ErrorRespuesta,
     ResultadoEvaluacion,
     SolicitudEvaluacion,
 )
 
+PATRON_SOLICITUD_ID = r"^SOL-\d{4}-[A-Za-z0-9-]+$"
+
+ERRORES_EVALUACION = {
+    422: {
+        "model": ErrorRespuesta,
+        "description": "La petición no cumple el formato o las reglas de validación.",
+    },
+}
+
+ERRORES_REVISION = {
+    404: {
+        "model": ErrorRespuesta,
+        "description": "No existe una evaluación registrada con el identificador indicado.",
+    },
+    422: {
+        "model": ErrorRespuesta,
+        "description": "Identificador o cuerpo de decisión humana con formato inválido.",
+    },
+}
+
 app = FastAPI(
-    title="CredIA - Servicio de Evaluación Crediticia",
-    version="0.1.0",
+    title="CredIA - Servicio de Evaluación Crediticia Corporativa",
+    version="0.2.0",
     description=(
-        "Evalúa solicitudes crediticias simuladas, calcula ratios y semáforos, "
-        "cita políticas internas, genera borrador de memo de riesgo y gestiona "
-        "la revisión humana ante alertas AMARILLO."
+        "API de simulación de evaluación crediticia corporativa en tres capas "
+        "(esquemas, lógica y servicio HTTP) con cálculo de ratios, semáforos, "
+        "pausa ante alertas AMARILLO, sanitización anti-inyección y manejo "
+        "estandarizado de errores."
     ),
 )
+
+registrar(app)
 
 
 @app.get(
     "/salud",
-    tags=["sistema"],
-    summary="Comprobar el servicio",
+    tags=["operacion"],
+    summary="Verificar estado del servicio CredIA",
 )
-def salud():
-    return {"estado": "ok"}
+def salud() -> dict[str, str]:
+    """Devuelve el estado operativo básico del servicio."""
+    return {"estado": "ok", "servicio": "credia"}
 
 
 @app.post(
     "/evaluaciones",
     response_model=ResultadoEvaluacion,
     tags=["evaluaciones"],
-    summary="Evaluar solicitud crediticia simulada",
+    summary="Evaluar una solicitud crediticia simulada",
+    responses=ERRORES_EVALUACION,
 )
-def crear_evaluacion(solicitud: SolicitudEvaluacion):
-    """Calcula ratios financieros, semáforos, citas de política y borrador de memo."""
+def crear_evaluacion(solicitud: SolicitudEvaluacion) -> ResultadoEvaluacion:
+    """Calcula ratios, semáforos, políticas, revisión humana y memo de riesgo."""
     return logica.evaluar_solicitud(solicitud)
 
 
 @app.post(
     "/evaluaciones/{solicitud_id}/revision",
     response_model=ResultadoEvaluacion,
-    tags=["revision_humana"],
-    summary="Registrar revisión y justificación humana",
+    tags=["revision-humana"],
+    summary="Registrar decisión humana sobre una evaluación",
+    responses=ERRORES_REVISION,
 )
-def registrar_revision_humana(
-    solicitud_id: str,
+def revisar_evaluacion(
+    solicitud_id: Annotated[
+        str,
+        Path(
+            pattern=PATRON_SOLICITUD_ID,
+            description="Identificador de solicitud con formato SOL-YYYY-ID.",
+            examples=["SOL-2026-001"],
+        ),
+    ],
     decision: DecisionHumana,
-):
-    """Resuelve una solicitud pausada en semáforo AMARILLO con justificación explícita."""
+) -> ResultadoEvaluacion:
+    """Resuelve una evaluación en revisión humana (aprobar o rechazar)."""
     resultado = logica.resolver_revision_humana(solicitud_id, decision)
     if resultado is None:
         raise HTTPException(
             status_code=404,
-            detail=f"No existe una evaluación pendiente para la solicitud '{solicitud_id}'.",
+            detail=f"No existe la evaluacion {solicitud_id}.",
         )
     return resultado

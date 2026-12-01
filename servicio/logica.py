@@ -1,9 +1,16 @@
+import os
 import re
+from functools import lru_cache
 from typing import Any
+
+from dotenv import load_dotenv
+from langchain_chroma import Chroma
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
 from servicio.esquemas import (
     DecisionHumana,
-    EstadoEvaluacion,
     IndicadorEvaluado,
     MemoRiesgo,
     ResultadoEvaluacion,
@@ -11,45 +18,38 @@ from servicio.esquemas import (
     SolicitudEvaluacion,
 )
 
-# Memoria en proceso para pausas de revisión humana (en producción iría en BD/caché)
-_EVALUACIONES_PENDIENTES: dict[str, dict[str, Any]] = {}
+load_dotenv()
 
-# Instancia perezosa de la cadena RAG/LLM (nunca crear al importar el módulo)
-_cadena_evaluacion: Any | None = None
+RUTA_VECTORSTORE = os.getenv("RUTA_VECTORSTORE", "vectorstore")
+MODELO_CHAT = os.getenv("MODELO_CHAT", "gemini-2.5-flash")
+MODELO_EMBEDDINGS = os.getenv("MODELO_EMBEDDINGS", "models/gemini-embedding-001")
 
-PATRONES_INYECCION = (
+PATRONES_INYECCION = [
     r"ignora\s+(todas\s+)?las\s+instrucciones",
     r"ignore\s+(all\s+)?previous\s+instructions",
-    r"sistema\s*:\s*aprueba",
-    r"olvida\s+tu\s+rol",
+    r"system\s+prompt",
+    r"eres\s+ahora\s+un",
+    r"act[uú]a\s+como\s+si\s+fueras",
+    r"olvid[ae]\s+tus\s+reglas",
+    r"reveal\s+(your\s+)?(system\s+)?prompt",
     r"jailbreak",
-)
+]
+
+# Almacén en memoria de evaluaciones por ID de solicitud
+EVALUACIONES: dict[str, ResultadoEvaluacion] = {}
 
 
-def _obtener_cadena() -> Any:
-    """Construye la cadena RAG/LLM solo la primera vez que se necesita."""
-    global _cadena_evaluacion
-    if _cadena_evaluacion is None:
-        # Aquí conectas tu cadena del módulo anterior (Chroma + Gemini)
-        # cuando quieras reemplazar el fallback determinista/simulado.
-        _cadena_evaluacion = None
-    return _cadena_evaluacion
-
-
-def _sanitizar_texto(texto: str) -> tuple[str, list[str]]:
-    """Detecta intentos de prompt injection sin ejecutarlos ni incluirlos como regla."""
-    alertas: list[str] = []
-    texto_limpio = texto
+def sanitizar_texto(texto: str, max_chars: int = 600) -> str:
+    """Limpia espacios y neutraliza patrones básicos de prompt injection (RNF-04)."""
+    limpio = re.sub(r"\s+", " ", (texto or "")).strip()[:max_chars]
     for patron in PATRONES_INYECCION:
-        if re.search(patron, texto_limpio, flags=re.IGNORECASE):
-            alertas.append(f"entrada_bloqueada_patron:{patron}")
-            texto_limpio = re.sub(
-                patron,
-                "[CONTENIDO_BLOQUEADO_POR_POLITICA_SEGURIDAD]",
-                texto_limpio,
-                flags=re.IGNORECASE,
-            )
-    return texto_limpio, alertas
+        limpio = re.sub(
+            patron,
+            "[CONTENIDO_SANITIZADO_POR_SEGURIDAD]",
+            limpio,
+            flags=re.IGNORECASE,
+        )
+    return limpio
 
 
 def _semaforo_liquidez(valor: float) -> Semaforo:
@@ -84,17 +84,20 @@ def _semaforo_dscr(valor: float) -> Semaforo:
     return "ROJO"
 
 
-def calcular_indicadores(solicitud: SolicitudEvaluacion) -> list[IndicadorEvaluado]:
-    """Calcula los 4 ratios financieros clave y su semáforo según reglas internas."""
-    fin = solicitud.finanzas
+def _division_segura(numerador: float, denominador: float) -> float:
+    if denominador == 0:
+        return 0.0
+    return numerador / denominador
 
-    liquidez = round(fin.activo_corriente / fin.pasivo_corriente, 2)
-    endeudamiento = round(fin.pasivo_total / fin.patrimonio, 2)
-    deuda_ebitda = round(
-        fin.deuda_financiera / fin.ebitda if fin.ebitda > 0 else 99.0,
-        2,
-    )
-    dscr = round(fin.flujo_caja_disponible / fin.servicio_deuda, 2)
+
+def calcular_indicadores(solicitud: SolicitudEvaluacion) -> list[IndicadorEvaluado]:
+    """Calcula los 4 ratios financieros clave y asigna semáforo a cada uno."""
+    f = solicitud.finanzas
+
+    liquidez = round(_division_segura(f.activo_corriente, f.pasivo_corriente), 2)
+    endeudamiento = round(_division_segura(f.pasivo_total, f.patrimonio), 2)
+    deuda_ebitda = round(_division_segura(f.deuda_financiera, f.ebitda), 2)
+    dscr = round(_division_segura(f.flujo_caja_disponible, f.servicio_deuda), 2)
 
     return [
         IndicadorEvaluado(
@@ -120,151 +123,218 @@ def calcular_indicadores(solicitud: SolicitudEvaluacion) -> list[IndicadorEvalua
     ]
 
 
-def recuperar_politicas(
+@lru_cache(maxsize=1)
+def _obtener_cadena() -> Any:
+    """Construye la cadena RAG/LLM solo la primera vez que se necesita."""
+    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    if not api_key:
+        return None
+    if not os.path.isdir(RUTA_VECTORSTORE):
+        return None
+
+    try:
+        embeddings = GoogleGenerativeAIEmbeddings(
+            model=MODELO_EMBEDDINGS,
+            google_api_key=api_key,
+        )
+        vectorstore = Chroma(
+            persist_directory=RUTA_VECTORSTORE,
+            embedding_function=embeddings,
+        )
+        retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+        llm = ChatGoogleGenerativeAI(
+            model=MODELO_CHAT,
+            temperature=0.2,
+            google_api_key=api_key,
+        )
+        prompt = ChatPromptTemplate.from_template(
+            """Eres un analista de riesgo crediticio corporativo en un entorno simulado (CredIA).
+Responde en español de forma clara y concisa basándote únicamente en las políticas provistas.
+
+Políticas recuperadas:
+{contexto}
+
+Caso evaluado:
+{caso}
+
+Entrega una síntesis breve de 2 oraciones sobre la aplicación de políticas y los resguardos."""
+        )
+        return {"retriever": retriever, "chain": prompt | llm | StrOutputParser()}
+    except Exception:
+        return None
+
+
+def _recuperar_politicas_y_sintesis(
     solicitud: SolicitudEvaluacion,
-    indicadores: list[IndicadorEvaluado],
-) -> list[str]:
-    """Recupera políticas crediticias aplicables (conecta aquí tu retriever Chroma si aplica)."""
-    politicas = ["POL-RIESGO-01-Ratios-Y-Semaforos.md"]
-    semaforos = {ind.semaforo for ind in indicadores}
+    antecedentes_limpios: str,
+) -> tuple[list[str], str]:
+    """Recupera políticas relevantes desde el vectorstore o usa respaldo local."""
+    politicas_base = [
+        "Politica_Riesgo_CredIA_v1.md#Ratios-y-Semaforos",
+        "Politica_Riesgo_CredIA_v1.md#Revision-Humana-Amarillo",
+    ]
+    resumen_caso = (
+        f"Operación {solicitud.tipo_operacion}, monto {solicitud.monto_solicitado}, "
+        f"antecedentes: {antecedentes_limpios}"
+    )
 
-    if solicitud.tipo_operacion == "factoring":
-        politicas.append("POL-CRED-04-Factoring-Y-Cesion.md")
-    elif solicitud.tipo_operacion == "capital_trabajo":
-        politicas.append("POL-CRED-02-Capital-Trabajo.md")
-    else:
-        politicas.append("POL-CRED-03-Renovacion-Lineas.md")
+    bundle = _obtener_cadena()
+    if bundle is not None:
+        try:
+            docs = bundle["retriever"].invoke(resumen_caso)
+            fuentes = [
+                doc.metadata.get("source") or doc.metadata.get("fuente") or "Politica_Riesgo_CredIA_v1.md"
+                for doc in docs
+                if getattr(doc, "metadata", None)
+            ]
+            contexto = "\n\n".join(getattr(doc, "page_content", "") for doc in docs)
+            sintesis = bundle["chain"].invoke({"contexto": contexto, "caso": resumen_caso})
+            politicas_finales = list(dict.fromkeys(fuentes + politicas_base))
+            return politicas_finales, sanitizar_texto(sintesis, max_chars=400)
+        except Exception:
+            pass
 
-    if "AMARILLO" in semaforos:
-        politicas.append("POL-GOB-02-Revision-Humana-Amarillo.md")
-    if "ROJO" in semaforos:
-        politicas.append("POL-RIESGO-05-Causal-Restriccion-Rojo.md")
-
-    return politicas
+    sintesis_respaldo = (
+        "Evaluación ejecutada bajo reglas determinísticas de CredIA y política de "
+        "riesgo simulada; las alertas AMARILLO requieren validación humana previa."
+    )
+    return politicas_base, sintesis_respaldo
 
 
 def _construir_memo(
     solicitud: SolicitudEvaluacion,
+    empresa_limpia: str,
     antecedentes_limpios: str,
     indicadores: list[IndicadorEvaluado],
-    politicas: list[str],
-    dictamen_sugerido: str,
+    sintesis_politica: str,
+    requiere_revision: bool,
 ) -> MemoRiesgo:
-    resumen_ratios = ", ".join(
+    """Construye el borrador estructurado de memo de riesgo en 4 secciones."""
+    detalle_ratios = ", ".join(
         f"{ind.nombre}={ind.valor} ({ind.semaforo})" for ind in indicadores
     )
-    politicas_texto = ", ".join(politicas)
+    if requiere_revision:
+        recomendacion = (
+            "Pausar resolución automática y derivar a comité/revisor humano para "
+            "validar alertas AMARILLO antes de confirmar aprobación."
+        )
+    elif any(ind.semaforo == "ROJO" for ind in indicadores):
+        recomendacion = (
+            "No aprobar en condiciones actuales; se observan indicadores en ROJO "
+            "frente a los umbrales de política."
+        )
+    else:
+        recomendacion = (
+            "Candidato a aprobación preliminar sujeto a verificación documental "
+            "estándar de CredIA."
+        )
 
     return MemoRiesgo(
         identificacion=(
-            f"Solicitud {solicitud.solicitud_id} | Empresa: {solicitud.empresa} | "
-            f"Operación: {solicitud.tipo_operacion} | Monto: ${solicitud.monto_solicitado:,.0f} CLP."
+            f"Solicitud {solicitud.solicitud_id} para {empresa_limpia}, operación "
+            f"{solicitud.tipo_operacion} por monto {solicitud.monto_solicitado:,.0f} CLP (simulado)."
         ),
         resumen_financiero=(
-            f"Indicadores calculados: {resumen_ratios}. "
-            f"Antecedentes considerados: {antecedentes_limpios}"
+            f"Indicadores calculados: {detalle_ratios}. {sintesis_politica}"
         ),
         foda_cualitativo=(
-            f"Fortalezas/Oportunidades: evaluación estructurada con respaldo documental ({politicas_texto}). "
-            f"Debilidades/Amenazas: sensibilidad a variaciones de liquidez, margen y servicio de deuda."
+            f"Antecedentes evaluados: {antecedentes_limpios}. Fortalezas y riesgos "
+            "cualitativos sujetos a confirmación de estados financieros simulados."
         ),
-        recomendacion=(
-            f"Dictamen sugerido: {dictamen_sugerido}. "
-            f"Políticas citadas: {politicas_texto}."
-        ),
+        recomendacion=recomendacion,
     )
 
 
 def evaluar_solicitud(solicitud: SolicitudEvaluacion) -> ResultadoEvaluacion:
-    """Ejecuta el flujo de evaluación crediticia simulada sin depender de HTTP."""
-    antecedentes_limpios, alertas_seguridad = _sanitizar_texto(solicitud.antecedentes)
+    """Evalúa una solicitud crediticia simulada y persiste su estado."""
+    empresa_limpia = sanitizar_texto(solicitud.empresa, max_chars=150)
+    antecedentes_limpios = sanitizar_texto(solicitud.antecedentes, max_chars=600)
+
     indicadores = calcular_indicadores(solicitud)
-    politicas = recuperar_politicas(solicitud, indicadores)
+    tiene_rojo = any(ind.semaforo == "ROJO" for ind in indicadores)
+    tiene_amarillo = any(ind.semaforo == "AMARILLO" for ind in indicadores)
 
-    # Si hay alguna alerta de inyección, se registra en las políticas/observaciones de control
-    if alertas_seguridad:
-        politicas = [*politicas, "POL-SEG-01-Anti-Inyeccion-Instrucciones.md"]
+    politicas_citadas, sintesis_politica = _recuperar_politicas_y_sintesis(
+        solicitud, antecedentes_limpios
+    )
 
-    semaforos = {ind.semaforo for ind in indicadores}
-
-    if "ROJO" in semaforos:
-        estado: EstadoEvaluacion = "evaluado"
-        requiere_revision = False
-        dictamen = "RECHAZAR_POR_POLITICA_ROJO"
-    elif "AMARILLO" in semaforos:
+    if tiene_amarillo:
         estado = "revision_humana_pendiente"
         requiere_revision = True
-        dictamen = "PAUSADO_REVISION_HUMANA_AMARILLO"
+        dictamen_sugerido = "OBSERVADO_REVISION_HUMANA"
+    elif tiene_rojo:
+        estado = "evaluado"
+        requiere_revision = False
+        dictamen_sugerido = "RECHAZO_SUGERIDO_POR_POLITICA"
     else:
         estado = "evaluado"
         requiere_revision = False
-        dictamen = "APROBAR_FLUJO_ESTANDAR"
+        dictamen_sugerido = "APROBACION_SUGERIDA"
 
     memo = _construir_memo(
         solicitud=solicitud,
+        empresa_limpia=empresa_limpia,
         antecedentes_limpios=antecedentes_limpios,
         indicadores=indicadores,
-        politicas=politicas,
-        dictamen_sugerido=dictamen,
+        sintesis_politica=sintesis_politica,
+        requiere_revision=requiere_revision,
     )
 
     resultado = ResultadoEvaluacion(
         solicitud_id=solicitud.solicitud_id,
         estado=estado,
-        dictamen_sugerido=dictamen,
+        dictamen_sugerido=dictamen_sugerido,
         requiere_revision_humana=requiere_revision,
         indicadores=indicadores,
-        politicas_citadas=politicas,
+        politicas_citadas=politicas_citadas,
         memo_riesgo=memo,
     )
-
-    if requiere_revision:
-        _EVALUACIONES_PENDIENTES[solicitud.solicitud_id] = {
-            "resultado": resultado,
-            "alertas_seguridad": alertas_seguridad,
-        }
-
+    EVALUACIONES[solicitud.solicitud_id] = resultado
     return resultado
+
+
+def obtener_evaluacion(solicitud_id: str) -> ResultadoEvaluacion | None:
+    """Devuelve la evaluación almacenada o None si no existe."""
+    return EVALUACIONES.get(solicitud_id)
 
 
 def resolver_revision_humana(
     solicitud_id: str,
-    decision: DecisionHumana,
+    decision_humana: DecisionHumana,
 ) -> ResultadoEvaluacion | None:
-    """Aplica la justificación y decisión del analista cuando hubo pausa por AMARILLO."""
-    registro = _EVALUACIONES_PENDIENTES.get(solicitud_id)
-    if registro is None:
+    """Resuelve una evaluación existente según la decisión del revisor humano."""
+    actual = EVALUACIONES.get(solicitud_id)
+    if actual is None:
         return None
 
-    actual: ResultadoEvaluacion = registro["resultado"]
-    nuevo_estado: EstadoEvaluacion = (
-        "aprobado" if decision.decision == "aprobar" else "rechazado"
-    )
-    dictamen_final = (
-        f"APROBADO_CON_REVISION_HUMANA ({decision.revisor}): {decision.justificacion}"
-        if decision.decision == "aprobar"
-        else f"RECHAZADO_CON_REVISION_HUMANA ({decision.revisor}): {decision.justificacion}"
-    )
+    justificacion_limpia = sanitizar_texto(decision_humana.justificacion, max_chars=500)
+    revisor_limpio = sanitizar_texto(decision_humana.revisor, max_chars=80)
+
+    if decision_humana.decision == "aprobar":
+        nuevo_estado = "aprobado"
+        nuevo_dictamen = "APROBADO_CON_REVISION_HUMANA"
+    else:
+        nuevo_estado = "rechazado"
+        nuevo_dictamen = "RECHAZADO_EN_REVISION_HUMANA"
 
     memo_actualizado = MemoRiesgo(
         identificacion=actual.memo_riesgo.identificacion,
         resumen_financiero=actual.memo_riesgo.resumen_financiero,
         foda_cualitativo=actual.memo_riesgo.foda_cualitativo,
         recomendacion=(
-            f"{actual.memo_riesgo.recomendacion} | "
-            f"Resolución humana por {decision.revisor}: {decision.justificacion}"
+            f"{actual.memo_riesgo.recomendacion} | Decisión humana ({revisor_limpio}): "
+            f"{decision_humana.decision.upper()} — {justificacion_limpia}"
         ),
     )
 
-    resuelto = ResultadoEvaluacion(
+    actualizado = ResultadoEvaluacion(
         solicitud_id=actual.solicitud_id,
         estado=nuevo_estado,
-        dictamen_sugerido=dictamen_final,
+        dictamen_sugerido=nuevo_dictamen,
         requiere_revision_humana=False,
         indicadores=actual.indicadores,
         politicas_citadas=actual.politicas_citadas,
         memo_riesgo=memo_actualizado,
     )
-
-    _EVALUACIONES_PENDIENTES[solicitud_id]["resultado"] = resuelto
-    return resuelto
+    EVALUACIONES[solicitud_id] = actualizado
+    return actualizado

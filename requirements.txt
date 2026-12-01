@@ -34,6 +34,7 @@ httpcore==1.0.9
 httpcore2==2.16.0
 httptools==0.9.0
 httpx==0.28.1
+httpx-sse==0.4.3
 httpx2==2.16.0
 huggingface_hub==2.4.0
 idna==3.20
@@ -45,8 +46,9 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 kubernetes==37.0.2
 langchain==1.4.8
-langchain-chroma==1.1.0
+langchain-chroma==1.2.0
 langchain-classic==1.0.8
+langchain-community==0.4.2
 langchain-core==1.7.4
 langchain-google-genai==4.4.2
 langchain-protocol==0.0.20
@@ -75,7 +77,7 @@ orjson==3.13.0
 ormsgpack==1.13.0
 overrides==7.7.0
 packaging==26.3
--e git+https://github.com/odettegallo/skillnest_1.git@7203982e8f5a17dd12fb85dfe378b1066c639d09#egg=plantilla_repositorio_base
+-e git+https://github.com/odettegallo/skillnest_1.git@7c85a0a92296ad642dc85071d4a49306d7acd7c8#egg=plantilla_repositorio_base
 pluggy==1.7.0
 propcache==0.5.4
 protobuf==7.36.2
