@@ -1,5 +1,8 @@
 import os
 import re
+import json
+import time
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
 
@@ -37,6 +40,35 @@ PATRONES_INYECCION = [
 
 # Almacén en memoria de evaluaciones por ID de solicitud
 EVALUACIONES: dict[str, ResultadoEvaluacion] = {}
+
+RUTA_TRAZAS_CREDIA = os.getenv("RUTA_TRAZAS_CREDIA", "reports/trazas_credia.jsonl")
+
+
+def _registrar_traza_jsonl(
+    evento: str,
+    solicitud_id: str,
+    estado: str,
+    requiere_revision_humana: bool,
+    semaforos: dict[str, str],
+    inicio_ms: float,
+    ruta_archivo: str = RUTA_TRAZAS_CREDIA,
+) -> None:
+    """Guarda una línea JSONL con metadatos operativos sin incluir datos sensibles."""
+    duracion_ms = round((time.perf_counter() - inicio_ms) * 1000, 2)
+    registro = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "evento": evento,
+        "solicitud_id": solicitud_id,
+        "estado": estado,
+        "requiere_revision_humana": requiere_revision_humana,
+        "semaforos": semaforos,
+        "duracion_ms": duracion_ms,
+    }
+    ruta = os.path.abspath(ruta_archivo)
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, "a", encoding="utf-8") as archivo:
+        archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+
 
 
 def sanitizar_texto(texto: str, max_chars: int = 600) -> str:
@@ -246,6 +278,7 @@ def _construir_memo(
 
 
 def evaluar_solicitud(solicitud: SolicitudEvaluacion) -> ResultadoEvaluacion:
+    inicio_ms = time.perf_counter()
     """Evalúa una solicitud crediticia simulada y persiste su estado."""
     empresa_limpia = sanitizar_texto(solicitud.empresa, max_chars=150)
     antecedentes_limpios = sanitizar_texto(solicitud.antecedentes, max_chars=600)
@@ -290,6 +323,15 @@ def evaluar_solicitud(solicitud: SolicitudEvaluacion) -> ResultadoEvaluacion:
         memo_riesgo=memo,
     )
     EVALUACIONES[solicitud.solicitud_id] = resultado
+ 
+    _registrar_traza_jsonl(
+    evento="evaluacion_creada",
+    solicitud_id=resultado.solicitud_id,
+    estado=resultado.estado,
+    requiere_revision_humana=resultado.requiere_revision_humana,
+    semaforos={ind.nombre: ind.semaforo for ind in resultado.indicadores},
+    inicio_ms=inicio_ms,
+)
     return resultado
 
 
@@ -302,6 +344,7 @@ def resolver_revision_humana(
     solicitud_id: str,
     decision_humana: DecisionHumana,
 ) -> ResultadoEvaluacion | None:
+    inicio_ms = time.perf_counter()
     """Resuelve una evaluación existente según la decisión del revisor humano."""
     actual = EVALUACIONES.get(solicitud_id)
     if actual is None:
@@ -337,4 +380,13 @@ def resolver_revision_humana(
         memo_riesgo=memo_actualizado,
     )
     EVALUACIONES[solicitud_id] = actualizado
+
+    _registrar_traza_jsonl(
+    evento="revision_humana_resuelta",
+    solicitud_id=actualizado.solicitud_id,
+    estado=actualizado.estado,
+    requiere_revision_humana=actualizado.requiere_revision_humana,
+    semaforos={ind.nombre: ind.semaforo for ind in actualizado.indicadores},
+    inicio_ms=inicio_ms,
+)
     return actualizado
