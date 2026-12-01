@@ -31,3 +31,5 @@ checkpoints/
 checkpoints.db
 
 consulta.json
+cuerpo_ok.json
+cuerpo_revision.json
