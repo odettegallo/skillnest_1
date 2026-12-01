@@ -1,25 +1,40 @@
-
 # Especialización en Desarrollo con IA Generativa (Accenture)
 
-Aplicación en Python y LangChain que se conecta a la API de Google Gemini implementando arquitecturas resilientes con múltiples modelos (Fallback), enrutamiento dinámico de mensajes mediante `RunnableBranch`, pipelines de **Retrieval-Augmented Generation (RAG)** con ChromaDB, agentes autónomos con supervisión, telemetría de latencia/costes y una suite completa de pruebas unitarias automatizadas con `pytest`.
+Aplicación en Python y LangChain conectada a la API de Google Gemini, que ahora integra **CredIA** (servicio de evaluación crediticia simulada en tres capas con FastAPI y Pydantic, cálculo de ratios y semáforos, pausa de revisión humana ante alertas `AMARILLO`, sanitización de *prompt injection*, vistas HTML en `credia_views/` y verificación automatizada), además de los módulos previos de resiliencia, fallback, RAG con ChromaDB, agentes con supervisión y telemetría.
 
 ---
 
 ## 📂 Estructura del Proyecto
+
 ```text
 plantilla-repositorio-base/
 │
 ├── checkpoints/                        # Persistencia de estados y checkpoints (SQLite / LangGraph)
+├── credia_views/                       # Vistas HTML de CredIA
 │
-├── docs/                               # Documentación técnica y evidencias
+├── demo_docs/                          # Scripts y ejemplos de demostración
+│   ├── comparar.py
+│   ├── inspeccionar.py
+│   ├── main_v1.py
+│   ├── main_v2.py
+│   ├── main_v3.py
+│   └── ver_esquema.py
+│
+├── docs/                               # Documentación técnica, ficha funcional y evidencias
 │   ├── decision_personalizacion.md
 │   ├── diagrama_arquitectura_API.png
+│   ├── diagrama_arquitectura_CREDIA.png
 │   ├── eleccion_arquitectura.md
 │   ├── evidencia_peticion.png
+│   ├── ficha_diseño_funcional.md
 │   ├── limites_autonomía_agent.md
 │   ├── limites_metrica.md
+│   ├── revision_alcance.md
 │   ├── REVISION_MANUAL.md
 │   └── validacion_revisión_trazas.png
+│
+├── presupuesto/                        # Cálculo y seguimiento de presupuesto/alcance
+│   └── presupuesto_alcance.py
 │
 ├── prompts/                            # Prompts y resultados experimentales
 │   ├── registro_resultados.json
@@ -32,6 +47,19 @@ plantilla-repositorio-base/
 │   ├── registros_latencia_costo.jsonl
 │   ├── resultados_evaluacion.txt
 │   └── trazas_rag.jsonl
+│
+├── scripts/                            # Utilidades de ficha de diseño y verificación funcional
+│   ├── __init__.py
+│   ├── ficha_datos.py
+│   ├── resumen_ficha.py
+│   ├── verificar_ficha_completa.py
+│   └── verificar_ficha_diseño_funcional.py
+│
+├── servicio/                           # Servicio HTTP CredIA en 3 capas (FastAPI)
+│   ├── __init__.py
+│   ├── esquemas.py                     # Contratos Pydantic (entradas, salidas, memo y decisión humana)
+│   ├── logica.py                       # Ratios, semáforos, políticas, anti-inyección y revisión humana
+│   └── main.py                         # Endpoints FastAPI (/salud, /evaluaciones, /evaluaciones/{id}/revision)
 │
 ├── src/
 │   ├── agents/
@@ -73,7 +101,7 @@ plantilla-repositorio-base/
 │   │   │   ├── try_strategy.py
 │   │   │   ├── try_tuning_costs.py
 │   │   │   └── try_tuning_stats.py
-│   │
+│   │   │
 │   │   ├── aprobar_prompt.py
 │   │   ├── costs_rag.py
 │   │   ├── dataset_tuning.py
@@ -108,9 +136,11 @@ plantilla-repositorio-base/
 ├── vectorstore_ejemplo/
 ├── .env.example
 ├── .gitignore
+├── consulta.json
 ├── pyproject.toml
 ├── pytest.ini
 ├── requirements.txt
+├── verificar_servicio.py
 └── README.md
 ```
 
@@ -174,7 +204,21 @@ Abre el archivo `.env` y agrega tu clave real de Google Gemini:
 GEMINI_API_KEY=tu_clave_de_api_aqui
 ```
 
-### 5. Ejecutar flujos principales
+### 5. Ejecutar servicio CredIA y comprobaciones
+
+```bash
+# Arrancar el servicio FastAPI de CredIA (documentación interactiva en http://127.0.0.1:8000/docs)
+uvicorn servicio.main:app --reload
+
+# Ejecutar el verificador de criterios y documentación de CredIA
+python verificar_servicio.py
+
+# Ejecutar scripts de verificación de ficha de diseño funcional
+python scripts/verificar_ficha_diseño_funcional.py
+python scripts/verificar_ficha_completa.py
+```
+
+### 6. Ejecutar flujos principales anteriores
 
 ```bash
 # Aplicación principal
@@ -202,26 +246,26 @@ python src/pipelines/try/try_ensayo_gate2.py
 
 ---
 
-# 🏗️ Arquitectura RAG y Agentes
+# 🏗️ Arquitectura RAG, Agentes y Servicio CredIA
 
-El proyecto combina recuperación semántica con ChromaDB, embeddings de Gemini, pipelines RAG con trazabilidad de citas, agentes con supervisión, control de seguridad ante *prompt injection*, versionado de prompts con huella SHA-256 + `diff`, aprobación humana en LangGraph (`interrupt` + `Command`) y evaluación de matriz de riesgos.
+El proyecto combina el servicio **CredIA** en tres capas (`servicio/esquemas.py`, `servicio/logica.py`, `servicio/main.py`) con recuperación semántica con ChromaDB, embeddings de Gemini, pipelines RAG con trazabilidad de citas, agentes con supervisión, control de seguridad ante *prompt injection*, versionado de prompts con huella SHA-256 + `diff`, aprobación humana y evaluación de matriz de riesgos.
 
 ### Flujo General
 
 ```text
-Usuario / Propuesta de Prompt
+Usuario / Propuesta de Prompt / Solicitud CredIA
    │
    ▼
-Validación y Seguridad (security.py / preflight.py)
+Validación, Esquemas Pydantic y Seguridad (servicio/esquemas.py, logica.py, security.py)
    │
    ▼
-Retriever (ChromaDB) / Grafo de Supervisión (LangGraph)
+Capa de Servicio FastAPI (servicio/main.py) / Retriever (ChromaDB) / Grafo de Supervisión
    │
    ▼
-Contexto Recuperado / Decisión Humana (Command resume)
+Ratios y Semáforos / Pausa Revisión Humana (AMARILLO) / Decisión Humana
    │
    ▼
-Pipeline RAG o Despliegue Controlado
+Memo de Riesgo / Pipeline RAG / Despliegue Controlado
    │
    ▼
 Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
@@ -230,6 +274,13 @@ Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
 ---
 
 ## 🛡️ Características Principales Implementadas
+
+### ✅ Servicio CredIA en Tres Capas (FastAPI)
+
+- **`servicio/esquemas.py`:** modelos Pydantic con `description` y `examples` (`SolicitudEvaluacion`, `DatosFinancieros`, `IndicadorEvaluado`, `MemoRiesgo`, `ResultadoEvaluacion`, `DecisionHumana`).
+- **`servicio/logica.py`:** cálculo de ratios financieros (`liquidez_corriente`, `endeudamiento_p_pat`, `deuda_financiera_ebitda`, `dscr`), asignación de semáforos (`VERDE`, `AMARILLO`, `ROJO`), citación de políticas, sanitización de *prompt injection* y pausa en `revision_humana_pendiente` con resolución humana.
+- **`servicio/main.py`:** endpoints REST `/salud`, `POST /evaluaciones` y `POST /evaluaciones/{solicitud_id}/revision` con documentación automática en `/docs` y `/openapi.json`.
+- **`verificar_servicio.py`:** comprobación automatizada (`DOC-1`, `DOC-2`, `CA-01` a `CA-05` y `CA-10`).
 
 ### ✅ Resiliencia, Fallback y Control de Excepciones
 
@@ -312,8 +363,6 @@ Incluye validación estructurada de respuestas JSON y métricas como:
 
 ---
 
----
-
 ## 📄 Variables de Entorno
 
 El proyecto requiere una clave de acceso a la API de Google Gemini.
@@ -327,9 +376,10 @@ GEMINI_API_KEY=tu_clave_de_api_aqui
 > **Importante:** Nunca subas tu archivo `.env` al repositorio. Mantén este archivo incluido en `.gitignore`.
 
 ---
-## 📝Verificación de Resiliencia y Ejecución en Contenedor Docker
 
-## Comando de Montaje Utilizado
+## 📝 Verificación de Resiliencia y Ejecución en Contenedor Docker
+
+### Comando de Montaje Utilizado
 
 ```powershell
 docker run --rm -it -v ${PWD}:/app -w /app python:3.10-slim bash
@@ -337,9 +387,9 @@ docker run --rm -it -v ${PWD}:/app -w /app python:3.10-slim bash
 
 ---
 
-## Hallazgos Durante la Ejecución
+### Hallazgos Durante la Ejecución
 
-### 1. Saturación de Cuotas y Disponibilidad
+#### 1. Saturación de Cuotas y Disponibilidad
 
 Al ejecutar el banco de pruebas, el modelo primario respondió en ocasiones con códigos de error asociados a límites de capacidad y disponibilidad:
 
@@ -348,15 +398,15 @@ Al ejecutar el banco de pruebas, el modelo primario respondió en ocasiones con 
 
 Estos errores fueron observados durante los reintentos automáticos implementados por el sistema.
 
-### 2. Aislamiento y Gestión de Credenciales
+#### 2. Aislamiento y Gestión de Credenciales
 
 El archivo `.env` local fue leído de forma correcta y segura dentro del contenedor mediante el volumen mapeado (`-v`), sin necesidad de reinyectar secretos o credenciales dentro de la imagen Docker.
 
 ---
 
-## Ajustes y Soluciones Aplicadas
+### Ajustes y Soluciones Aplicadas
 
-### 1. Conmutación por Error (Fallback)
+#### 1. Conmutación por Error (Fallback)
 
 El sistema de resiliencia implementado interceptó correctamente los errores:
 
@@ -365,11 +415,11 @@ El sistema de resiliencia implementado interceptó correctamente los errores:
 
 Ante estas situaciones, la aplicación conmutó automáticamente hacia los modelos secundarios de respaldo configurados, permitiendo la continuidad del procesamiento.
 
-### 2. Validación de Estructura JSON
+#### 2. Validación de Estructura JSON
 
 A pesar de los incidentes iniciales relacionados con la disponibilidad de red del modelo principal, la ejecución finalizó correctamente y los esquemas JSON fueron validados con éxito.
 
-### 3. Persistencia de Evidencias
+#### 3. Persistencia de Evidencias
 
 El resultado completo del ensayo quedó registrado automáticamente en el archivo:
 
@@ -379,20 +429,17 @@ prompts/registro_resultados.json
 
 ---
 
-## Resultado del Ensayo
+### Resultado del Ensayo
 
-✅ Ejecución validada en entorno aislado.
-
-✅ Lectura segura de variables de entorno mediante archivo `.env`.
-
-✅ Activación correcta de estrategias de resiliencia y fallback.
-
-✅ Validación exitosa de esquemas JSON.
-
-✅ Generación automática de evidencias en archivo de resultados.
+- ✅ Ejecución validada en entorno aislado.
+- ✅ Lectura segura de variables de entorno mediante archivo `.env`.
+- ✅ Activación correcta de estrategias de resiliencia y fallback.
+- ✅ Validación exitosa de esquemas JSON.
+- ✅ Generación automática de evidencias en archivo de resultados.
 
 ---
-## Registro del ensayo de rate limit y costos
+
+### Registro del ensayo de rate limit y costos
 
 - **Fecha:** 2026-10-28
 - **Peticiones enviadas:** 5 solicitudes de prueba + evaluación del banco de prompts
@@ -401,8 +448,7 @@ prompts/registro_resultados.json
 - **Costo total del ensayo:** $0.00020 USD
 - **Resultado:** Las peticiones completaron su ciclo con éxito tras el respaldo, la estructura de los JSONs fue validada correctamente y el registro final se exportó de forma automatizada en `prompts/registro_resultados.json`.
 
-
-## Conclusión
+### Conclusión
 
 La prueba confirmó que la arquitectura implementada es capaz de mantener la continuidad operativa frente a errores de cuota y disponibilidad del proveedor principal. Además, se verificó la correcta gestión de credenciales, la validación de los datos generados y la persistencia automática de evidencias para auditoría y evaluación.
 
@@ -411,28 +457,57 @@ La prueba confirmó que la arquitectura implementada es capaz de mantener la con
 **Estado final:** ✅ Ensayo completado satisfactoriamente.
 
 **Compatible con:**
+
 - GitHub
 - GitLab
 - Azure DevOps
 - Revisión de rúbrica Gate 1
 
-
 ## 🧪 Ejecución de Pruebas Unitarias
 
-El proyecto incluye una suite de pruebas automatizadas con pytest ubicada en la carpeta tests/. Para ejecutarlas, asegúrate de tener tu entorno virtual activo y corre:
+El proyecto incluye una suite de pruebas automatizadas con pytest ubicada en la carpeta `tests/`, además de `verificar_servicio.py` para validar los criterios del servicio CredIA. Para ejecutarlas, asegúrate de tener tu entorno virtual activo y corre:
 
 ```bash
+python verificar_servicio.py
 pytest tests/ -v
 ```
 
+## 🧪 Pruebas desde Swagger
+
+1. Arranca el servidor:
+
+```bash
+uvicorn servicio.main:app --reload
+```
+
+2. Accede a:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+3. Selecciona cualquier endpoint.
+
+4. Pulsa **Try it out**.
+
+5. Completa el cuerpo solicitado y ejecuta la petición mediante **Execute**.
+
+6. Verifica:
+
+- Validaciones Pydantic.
+- Respuestas HTTP.
+- Ejemplos generados por OpenAPI.
+- Esquemas de entrada y salida.
+- Semáforos y decisiones de CredIA.
 ---
 
 ## 📚 Documentación
 
 La carpeta `docs/` contiene:
 
-- Diagramas de arquitectura.
-- Decisiones técnicas.
+- `ficha_diseño_funcional.md` y `revision_alcance.md` para CredIA.
+- Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
+- Decisiones técnicas (`eleccion_arquitectura.md`, `decision_personalizacion.md`).
 - Revisiones manuales.
 - Evidencias de ejecución.
 - Validaciones de trazabilidad y supervisión.
@@ -441,4 +516,4 @@ La carpeta `docs/` contiene:
 
 ## 👨‍💻 Autor
 
-Proyecto desarrollado por *Odette Gallo* para la evaluación **Gate 1 - Especialización en Desarrollo con IA Generativa (Accenture)**.
+Proyecto desarrollado por *Odette Gallo* para la evaluación **Gate 1 - Especialización en Desarrollo con IA Generativa (Accenture)** y el servicio **CredIA**.
