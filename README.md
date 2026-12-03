@@ -31,7 +31,13 @@ plantilla-repositorio-base/
 │   ├── limites_metrica.md
 │   ├── revision_alcance.md
 │   ├── REVISION_MANUAL.md
-│   └── validacion_revisión_trazas.png
+│   ├── validacion_revisión_trazas.png
+│   └── verificacion_cruzada.md
+│
+├── interfaz/                           # Interfaz web que consume la API de CredIA (puerto 8080)
+│   ├── Dockerfile                      # Imagen de la interfaz con usuario sin privilegios y HEALTHCHECK
+│   ├── main.py
+│   └── requirements.txt
 │
 ├── presupuesto/                        # Cálculo y seguimiento de presupuesto/alcance
 │   └── presupuesto_alcance.py
@@ -140,6 +146,7 @@ plantilla-repositorio-base/
 ├── buscar_secretos.py                  # Auditoría de secretos (SEC-1..SEC-5) en archivos, repositorio e imagen Docker
 ├── casos.py                            # Definición y ejecución de los 14 casos de prueba HTTP (V-01..V-04, I-01..I-10)
 ├── cliente_externo.py                  # Cliente HTTP externo para validar el servicio desplegado
+├── compose.yaml                        # Stack Docker Compose: api (8000) + interfaz (8080)
 ├── consulta.json
 ├── Dockerfile                          # Imagen Docker optimizada con usuario sin privilegios y HEALTHCHECK
 ├── pyproject.toml
@@ -148,7 +155,10 @@ plantilla-repositorio-base/
 ├── requirements.txt                    # Dependencias de producción del servicio
 ├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx2)
 ├── test_api.py                         # Suite de pruebas de integración contra la API de CredIA
+├── verificar_dockerfile.py
+├── verificar_imagen.py
 ├── verificar_servicio.py
+├── verificar_stack.py                  # Comprobaciones STK-1..STK-7 del stack Docker Compose
 └── README.md
 ```
 
@@ -276,13 +286,13 @@ El servicio **CredIA** cuenta con un `Dockerfile` listo para producción basado 
 Asegúrate de tener **Docker Desktop** activo y ejecuta desde la raíz del repositorio:
 
 ```bash
-docker build --progress=plain -t credia-servicio:0.2 .
+docker build --progress=plain -t credia-servicio:0.3 .
 ```
 
 ### 2. Levantar el contenedor en segundo plano
 
 ```bash
-docker run -d --name credia -p 8000:8000 credia-servicio:0.2
+docker run -d --name credia -p 8000:8000 credia-servicio:0.3
 ```
 
 ### 3. Verificar estado saludable (`healthy`) y registros
@@ -308,7 +318,7 @@ Confirma con `id` que el servicio no corre como root, y con `ls -a /app` que no 
 Cambia una línea de código, reconstruye la imagen y confirma que las capas de las librerías dicen `CACHED`:
 
 ```bash
-docker build --progress=plain -t credia-servicio:0.2 .
+docker build --progress=plain -t credia-servicio:0.3 .
 ```
 
 ### 6. Validar el contenedor con el cliente externo
@@ -329,6 +339,81 @@ docker stop credia
 
 # Eliminar el contenedor (si deseas volver a crearlo desde cero)
 docker rm -f credia
+```
+
+---
+
+## 🧩 Stack con Docker Compose (API + Interfaz)
+
+`compose.yaml` levanta dos servicios del proyecto `credia`:
+
+| Servicio | Imagen | Puerto | Descripción |
+|---|---|---|---|
+| `api` | `credia/api:0.3` | `8000` | Servicio CredIA (FastAPI), construido desde la raíz del repositorio. |
+| `interfaz` | `credia/interfaz:0.1` | `8080` | Interfaz web construida desde `./interfaz`; consume la API mediante `API_URL=http://api:8000`. |
+
+La interfaz declara `depends_on` con `condition: service_healthy`, por lo que solo arranca cuando la API está `healthy`. Ambos servicios definen un `HEALTHCHECK` en su `Dockerfile` (la interfaz consulta `GET /salud`), así `--wait` espera a que estén realmente listos. Los dos contenedores corren con el usuario sin privilegios `app` (UID `10001`).
+
+Las variables `GEMINI_API_KEY` y `ENTORNO` (por defecto `desarrollo`) se leen del archivo `.env`, que no se copia a las imágenes.
+
+### Levantar y comprobar el stack
+
+```powershell
+docker compose up -d --build --wait
+docker compose ps
+```
+
+La columna `STATUS` debe mostrar `(healthy)` en ambos servicios. La API queda en `http://127.0.0.1:8000/docs` y la interfaz en `http://127.0.0.1:8080`.
+
+### Confirmar usuario sin privilegios
+
+```powershell
+docker compose exec api id
+docker compose exec interfaz id
+```
+
+Ambos deben mostrar `uid=10001(app)` y no `uid=0(root)`. Resultado en la interfaz:
+
+```text
+uid=10001(app) gid=999(app) groups=999(app)
+```
+
+### Apagar el stack
+
+```powershell
+docker compose down
+```
+
+### Verificación automatizada (`verificar_stack.py`)
+
+```powershell
+python verificar_stack.py
+```
+
+El script levanta el stack, ejecuta siete comprobaciones y lo apaga siempre al terminar (bloque `finally`), sin dejar contenedores del proyecto:
+
+| Id | Comprobación |
+|---|---|
+| `STK-1` | `compose.yaml` es válido. |
+| `STK-2` | Los servicios arrancan: `docker compose up --wait` termina sin errores. |
+| `STK-3` | Todos los servicios están sanos (`healthy`). |
+| `STK-4` | La API responde en `GET /salud`. |
+| `STK-5` | La interfaz llega a la API. |
+| `STK-6` | La tabla de casos pasa: 14 de 14 casos en la API. |
+| `STK-7` | Se apaga sin dejar restos: no queda ningún contenedor del proyecto. |
+
+Resultado:
+
+```text
+PASA STK-1 compose.yaml valido -> compose.yaml es valido
+PASA STK-2 los servicios arrancan -> docker compose up --wait termino sin errores
+PASA STK-3 todos los servicios sanos -> servicios: {'api': 'healthy', 'interfaz': 'healthy'}
+PASA STK-4 la API responde -> GET http://127.0.0.1:8000/salud -> {'estado': 'ok', 'entorno': 'desarrollo', 'modelo': 'configurado'}
+PASA STK-5 la interfaz llega a la API -> estado 200
+PASA STK-6 la tabla de casos pasa -> 14 de 14 casos en la API
+PASA STK-7 se apaga sin dejar restos -> no queda ningun contenedor del proyecto
+
+7 de 7 comprobaciones cumplidas
 ```
 
 ---
@@ -535,7 +620,7 @@ pytest tests/ -v
 
 ## 🧪 Pruebas desde Swagger
 
-1. Arranca el servidor localmente (`uvicorn servicio.main:app --reload`) o levanta el contenedor Docker (`docker run -d --name credia -p 8000:8000 credia-servicio:0.2`).
+1. Arranca el servidor localmente (`uvicorn servicio.main:app --reload`) o levanta el contenedor Docker (`docker run -d --name credia -p 8000:8000 credia-servicio:0.3`).
 2. Accede a `http://127.0.0.1:8000/docs`.
 3. Selecciona cualquier endpoint (`GET /salud`, `POST /evaluaciones`, `POST /evaluaciones/{solicitud_id}/revision`).
 4. Pulsa **Try it out**, completa el cuerpo solicitado y ejecuta mediante **Execute**.
@@ -551,6 +636,7 @@ La carpeta `docs/` contiene:
 * Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
 * Decisiones técnicas (`eleccion_arquitectura.md`, `decision_personalizacion.md`).
 * Revisiones manuales (`REVISION_MANUAL.md`).
+* Verificación cruzada del despliegue desde un clon limpio (`verificacion_cruzada.md`).
 * Evidencias de ejecución y validaciones de trazabilidad y supervisión.
 
 ---
