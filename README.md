@@ -1,6 +1,6 @@
 # Especialización en Desarrollo con IA Generativa (Accenture)
 
-Aplicación en Python y LangChain conectada a la API de Google Gemini, que ahora integra **CredIA** (servicio de evaluación crediticia simulada en tres capas con FastAPI y Pydantic, cálculo de ratios y semáforos, pausa de revisión humana ante alertas `AMARILLO`, sanitización de *prompt injection*, vistas HTML en `credia_views/` y verificación automatizada), además de los módulos previos de resiliencia, fallback, RAG con ChromaDB, agentes con supervisión y telemetría.
+Aplicación en Python y LangChain conectada a la API de Google Gemini, que integra **CredIA** (servicio de evaluación crediticia simulada en tres capas con FastAPI y Pydantic, cálculo de ratios y semáforos, pausa de revisión humana ante alertas `AMARILLO`, sanitización de *prompt injection*, vistas HTML en `credia_views/`, contenedorización con Docker y verificación automatizada), además de los módulos previos de resiliencia, fallback, RAG con ChromaDB, agentes con supervisión y telemetría.
 
 ---
 
@@ -134,23 +134,31 @@ plantilla-repositorio-base/
 │
 ├── vectorstore/
 ├── vectorstore_ejemplo/
+├── .dockerignore                       # Exclusiones del contexto de construcción Docker
 ├── .env.example
 ├── .gitignore
+├── buscar_secretos.py                  # Auditoría de secretos (SEC-1..SEC-5) en archivos, repositorio e imagen Docker
+├── casos.py                            # Definición y ejecución de los 14 casos de prueba HTTP (V-01..V-04, I-01..I-10)
+├── cliente_externo.py                  # Cliente HTTP externo para validar el servicio desplegado
 ├── consulta.json
+├── Dockerfile                          # Imagen Docker optimizada con usuario sin privilegios y HEALTHCHECK
 ├── pyproject.toml
 ├── pytest.ini
-├── requirements.txt
+├── registrar_pruebas.py                # Ejecución y registro de evidencia de los 14 casos de prueba
+├── requirements.txt                    # Dependencias de producción del servicio
+├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx2)
+├── test_api.py                         # Suite de pruebas de integración contra la API de CredIA
 ├── verificar_servicio.py
 └── README.md
 ```
 
-## 🚀 Guía de Instalación y Ejecución
+---
+
+## 🚀 Guía de Instalación y Ejecución Local
 
 Sigue estos pasos para configurar y ejecutar el proyecto en tu equipo.
 
 ### 1. Clonar el repositorio
-
-Abre una terminal y ejecuta:
 
 ```bash
 git clone <url-de-tu-repositorio>
@@ -175,10 +183,15 @@ source venv/bin/activate
 
 ### 3. Instalar las dependencias
 
-Instala los paquetes definidos en `requirements.txt`:
+Las dependencias están separadas entre producción (`requirements.txt`) y desarrollo/pruebas (`requirements-dev.txt`):
 
 ```bash
+# Dependencias del servicio en producción
 pip install -r requirements.txt
+
+# Opcional: dependencias de desarrollo y pruebas (incluye pytest y httpx2)
+pip install -r requirements-dev.txt
+
 pip install -e .
 ```
 
@@ -204,7 +217,7 @@ Abre el archivo `.env` y agrega tu clave real de Google Gemini:
 GEMINI_API_KEY=tu_clave_de_api_aqui
 ```
 
-### 5. Ejecutar servicio CredIA y comprobaciones
+### 5. Ejecutar servicio CredIA y comprobaciones locales
 
 ```bash
 # Arrancar el servicio FastAPI de CredIA (documentación interactiva en http://127.0.0.1:8000/docs)
@@ -212,6 +225,9 @@ uvicorn servicio.main:app --reload
 
 # Ejecutar el verificador de criterios y documentación de CredIA
 python verificar_servicio.py
+
+# Ejecutar y registrar los 14 casos de prueba HTTP
+python registrar_pruebas.py
 
 # Ejecutar scripts de verificación de ficha de diseño funcional
 python scripts/verificar_ficha_diseño_funcional.py
@@ -246,6 +262,133 @@ python src/pipelines/try/try_ensayo_gate2.py
 
 ---
 
+## 🐳 Despliegue y Validación de CredIA con Docker
+
+El servicio **CredIA** cuenta con un `Dockerfile` listo para producción basado en `python:3.11-slim` que incluye:
+
+* Optimización de caché de capas (`requirements.txt` instalado antes de copiar `servicio/`).
+* Exclusión de archivos innecesarios o sensibles mediante `.dockerignore` (`.git`, `venv`, `.env`, `tests`, `docs`, `__pycache__`).
+* Ejecución con usuario sin privilegios (`app`, UID `10001`) y permisos de escritura en `/app/reports` para el registro de trazas JSONL.
+* Exposición en `0.0.0.0:8000` y `HEALTHCHECK` automático sobre `GET /salud`.
+
+### 1. Construir la imagen Docker
+
+Asegúrate de tener **Docker Desktop** activo y ejecuta desde la raíz del repositorio:
+
+```bash
+docker build --progress=plain -t credia-servicio:0.2 .
+```
+
+### 2. Levantar el contenedor en segundo plano
+
+```bash
+docker run -d --name credia -p 8000:8000 credia-servicio:0.2
+```
+
+### 3. Verificar estado saludable (`healthy`) y registros
+
+```bash
+docker ps
+docker logs credia --tail 50
+```
+
+La columna `STATUS` debe mostrar `Up ... (healthy)` y el endpoint `http://127.0.0.1:8000/salud` responderá con `200 OK`.
+
+### 4. Confirmar usuario sin privilegios y ausencia de claves
+
+```bash
+docker exec credia id
+docker exec credia ls -a /app
+```
+
+Confirma con `id` que el servicio no corre como root, y con `ls -a /app` que no hay archivos de claves.
+
+### 5. Verificar la caché de capas
+
+Cambia una línea de código, reconstruye la imagen y confirma que las capas de las librerías dicen `CACHED`:
+
+```bash
+docker build --progress=plain -t credia-servicio:0.2 .
+```
+
+### 6. Validar el contenedor con el cliente externo
+
+Con el contenedor `credia` activo en el puerto `8000`, ejecuta:
+
+```bash
+python cliente_externo.py
+```
+
+Verifica que los 14 casos (`V-01` a `V-04` e `I-01` a `I-10`) reporten `PASA`.
+
+### 7. Detener o eliminar el contenedor
+
+```bash
+# Detener el contenedor
+docker stop credia
+
+# Eliminar el contenedor (si deseas volver a crearlo desde cero)
+docker rm -f credia
+```
+
+---
+
+## 🔐 Auditoría de Secretos
+
+El script `buscar_secretos.py` ejecuta cinco comprobaciones (`SEC-1` a `SEC-5`) sobre los archivos del proyecto, el repositorio git y la imagen Docker:
+
+```powershell
+python buscar_secretos.py credia-servicio:0.3
+```
+
+### Inspección manual de la imagen (`SEC-5`)
+
+Para ver qué contiene la imagen, lista las variables de entorno y el historial de construcción:
+
+```powershell
+docker image inspect -f "{{range .Config.Env}}{{println .}}{{end}}" credia-servicio:0.3
+docker history --no-trunc --format "{{.CreatedBy}}" credia-servicio:0.3
+```
+
+Resultado obtenido en `credia-servicio:0.3`:
+
+```text
+PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LANG=C.UTF-8
+GPG_KEY=A035C8C19219BA821ECEA86B64E628F8D684696D
+PYTHON_VERSION=3.11.18
+PYTHON_SHA256=9120e0a653868f6e3698d36cdd99e5a58903ec9469e448f21d98f7b16d8fa290
+PYTHONDONTWRITEBYTECODE=1
+PYTHONUNBUFFERED=1
+```
+
+Todas son variables estándar de la imagen base `python:3.11-slim` o configuradas en el `Dockerfile`; **no aparece ninguna clave propia ni de Gemini**, por lo que la imagen no contiene secretos.
+
+### Qué ignora el script
+
+La función `es_inocuo()` descarta los falsos positivos en `SEC-1`, `SEC-4` y `SEC-5`:
+
+* Valores que empiezan con `tu_` (marcadores de posición como `tu_clave_de_api_aqui`).
+* Variables públicas de la imagen base listadas en `NOMBRES_PUBLICOS` (`GPG_KEY`, la huella pública con la que se verifica la descarga de Python).
+
+Una clave real (por ejemplo `AIza...` o `MI_TOKEN=abcdef123456789`) sigue siendo detectada.
+
+> **Nota:** el marcador `tu_clave_de_api_aqui` se conserva intencionadamente en `.env.example` y en este `README.md`, porque documenta dónde va la clave real. La clave verdadera vive únicamente en el archivo `.env`, que está en `.gitignore` y `.dockerignore`, y nunca se copia a la imagen.
+
+### Resultado
+
+```text
+PASA SEC-1 archivos sin secretos -> ningun valor con forma de secreto
+PASA SEC-2 .env ignorado por git -> .env figura en .gitignore
+PASA SEC-3 .env fuera del repositorio -> git no sigue el archivo .env
+PASA SEC-4 .env.example sin secretos -> .env.example existe y no trae secretos
+PASA SEC-5 imagen sin secretos -> credia-servicio:0.3 no guarda valores de secretos
+
+5 de 5 comprobaciones cumplidas
+```
+
+---
+
 # 🏗️ Arquitectura RAG, Agentes y Servicio CredIA
 
 El proyecto combina el servicio **CredIA** en tres capas (`servicio/esquemas.py`, `servicio/logica.py`, `servicio/main.py`) con recuperación semántica con ChromaDB, embeddings de Gemini, pipelines RAG con trazabilidad de citas, agentes con supervisión, control de seguridad ante *prompt injection*, versionado de prompts con huella SHA-256 + `diff`, aprobación humana y evaluación de matriz de riesgos.
@@ -265,7 +408,7 @@ Capa de Servicio FastAPI (servicio/main.py) / Retriever (ChromaDB) / Grafo de Su
 Ratios y Semáforos / Pausa Revisión Humana (AMARILLO) / Decisión Humana
    │
    ▼
-Memo de Riesgo / Pipeline RAG / Despliegue Controlado
+Memo de Riesgo / Pipeline RAG / Despliegue Controlado (Docker)
    │
    ▼
 Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
@@ -275,91 +418,51 @@ Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
 
 ## 🛡️ Características Principales Implementadas
 
-### ✅ Servicio CredIA en Tres Capas (FastAPI)
+### ✅ Servicio CredIA en Tres Capas (FastAPI) y Contenedorización
 
-- **`servicio/esquemas.py`:** modelos Pydantic con `description` y `examples` (`SolicitudEvaluacion`, `DatosFinancieros`, `IndicadorEvaluado`, `MemoRiesgo`, `ResultadoEvaluacion`, `DecisionHumana`).
-- **`servicio/logica.py`:** cálculo de ratios financieros (`liquidez_corriente`, `endeudamiento_p_pat`, `deuda_financiera_ebitda`, `dscr`), asignación de semáforos (`VERDE`, `AMARILLO`, `ROJO`), citación de políticas, sanitización de *prompt injection* y pausa en `revision_humana_pendiente` con resolución humana.
-- **`servicio/main.py`:** endpoints REST `/salud`, `POST /evaluaciones` y `POST /evaluaciones/{solicitud_id}/revision` con documentación automática en `/docs` y `/openapi.json`.
-- **`verificar_servicio.py`:** comprobación automatizada (`DOC-1`, `DOC-2`, `CA-01` a `CA-05` y `CA-10`).
+* **`servicio/esquemas.py`:** modelos Pydantic con `description` y `examples` (`SolicitudEvaluacion`, `DatosFinancieros`, `IndicadorEvaluado`, `MemoRiesgo`, `ResultadoEvaluacion`, `DecisionHumana`).
+* **`servicio/logica.py`:** cálculo de ratios financieros (`liquidez_corriente`, `endeudamiento_p_pat`, `deuda_financiera_ebitda`, `dscr`), asignación de semáforos (`VERDE`, `AMARILLO`, `ROJO`), citación de políticas, sanitización de *prompt injection*, pausa en `revision_humana_pendiente` con resolución humana y trazabilidad JSONL en `reports/`.
+* **`servicio/main.py`:** endpoints REST `/salud`, `POST /evaluaciones` y `POST /evaluaciones/{solicitud_id}/revision` con documentación automática en `/docs` y `/openapi.json`.
+* **`Dockerfile` y `.dockerignore`:** empaquetado aislado con `python:3.11-slim`, usuario no privilegiado `app` (UID `10001`), `HEALTHCHECK` y separación de dependencias (`requirements.txt` / `requirements-dev.txt`).
+* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `test_api.py` y `cliente_externo.py` (14/14 casos aprobados contra el contenedor).
 
 ### ✅ Resiliencia, Fallback y Control de Excepciones
 
-- Rotación y respaldo entre modelos ante errores de cuota o disponibilidad (`429` / `503`).
-- Cadenas protegidas con `.with_fallbacks()` y manejo seguro de errores.
-
-### ✅ Pipeline RAG y Trazabilidad de Citas
-
-- Fragmentación con `RecursiveCharacterTextSplitter`.
-- Embeddings con `models/gemini-embedding-001` y persistencia en `vectorstore/`.
-- Citación explícita de fuentes (`[1]`, `[2]`, etc.) y análisis de costes/tiempos en `src/pipelines/costs_rag.py`.
+* Rotación y respaldo entre modelos ante errores de cuota o disponibilidad (`429` / `503`).
+* Cadenas protegidas con `.with_fallbacks()` y manejo seguro de errores.
 
 ### ✅ Pipeline RAG, Recuperación y Trazabilidad de Citas
 
-Incluye:
-
-- Fragmentación de documentos con `RecursiveCharacterTextSplitter`.
-- Generación de embeddings usando `models/gemini-embedding-001`.
-- Persistencia vectorial en `vectorstore/`.
-- Recuperación semántica con ChromaDB.
-- Citación estricta de fuentes (`[1]`, `[2]`, etc.).
+* Fragmentación de documentos con `RecursiveCharacterTextSplitter`.
+* Generación de embeddings usando `models/gemini-embedding-001` y persistencia vectorial en `vectorstore/`.
+* Recuperación semántica con ChromaDB, citación explícita de fuentes (`[1]`, `[2]`, etc.) y análisis de costes/tiempos en `src/pipelines/costs_rag.py`.
 
 ### ✅ Agentes Autónomos y Supervisión
 
-Implementación de agentes mediante:
-
-- `src/agents/agent.py`
-- `src/agents/agent_supervisor.py`
-
-Características:
-
-- Selección dinámica de herramientas.
-- Límites de autonomía.
-- Auditoría completa de decisiones.
-- Registro de actividad en `prompts/trazas_agent.jsonl`.
+Implementación de agentes mediante `src/agents/agent.py` y `src/agents/agent_supervisor.py` con selección dinámica de herramientas, límites de autonomía, auditoría completa de decisiones y registro en `prompts/trazas_agent.jsonl`.
 
 ### ✅ Instrumentación de Latencia y Cálculo Dinámico de Costes
 
-Mide:
-
-- Latencia de embeddings.
-- Tiempo de recuperación.
-- Tiempo de generación.
-- Tokens de entrada y salida.
-- Coste estimado por ejecución.
-
-Resultados almacenados en:
-
-```text
-reports/registros_latencia_costo.jsonl
-```
+Mide latencia de embeddings, tiempo de recuperación, tiempo de generación, tokens de entrada/salida y coste estimado por ejecución en `reports/registros_latencia_costo.jsonl`.
 
 ### ✅ Banco de Prompts, Schemas y Métricas (F1 / Retrieval)
 
-Incluye validación estructurada de respuestas JSON y métricas como:
-
-- Precisión
-- Cobertura
-- Recall
-- F1 Score
-- Evaluación de recuperación semántica
+Incluye validación estructurada de respuestas JSON y métricas de precisión, cobertura, recall, F1 Score y evaluación de recuperación semántica.
 
 ### ✅ Versionado de Prompts, Supervisión Humana y Matriz de Riesgos
 
-- Huella SHA-256 corta, historial de versiones y comparación palabra a palabra con `difflib.unified_diff` en `src/core/prompt_registry.py`.
-- Flujo de supervisión con `StateGraph`, `interrupt()`, `get_state()`, `Command(resume=True/False)` y persistencia en `SqliteSaver` (`src/pipelines/aprobar_prompt.py` y `src/pipelines/demo_aprobar_prompt.py`).
-- Cálculo de puntaje, categoría (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`) y detección de casos `[AL LIMITE]` en `src/core/risks.py` y `src/pipelines/try/try_pasos_1_a_3.py`.
+* Huella SHA-256 corta, historial de versiones y comparación palabra a palabra con `difflib.unified_diff` en `src/core/prompt_registry.py`.
+* Flujo de supervisión con `StateGraph`, `interrupt()`, `get_state()`, `Command(resume=True/False)` y persistencia en `SqliteSaver` (`src/pipelines/aprobar_prompt.py` y `src/pipelines/demo_aprobar_prompt.py`).
+* Cálculo de puntaje, categoría (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`) y detección de casos `[AL LIMITE]` en `src/core/risks.py` y `src/pipelines/try/try_pasos_1_a_3.py`.
 
 ### ✅ Seguridad y Observabilidad
 
-- Detección de patrones de *prompt injection* y filtrado de documentos en `src/utils/security.py`.
-- Logs estructurados en JSON con `trace_id` y callbacks en `src/utils/observability.py`, con trazas en `reports/` y `prompts/`.
+* Detección de patrones de *prompt injection* y filtrado de documentos en `src/utils/security.py`.
+* Logs estructurados en JSON con `trace_id` y callbacks en `src/utils/observability.py`, con trazas en `reports/` y `prompts/`.
 
 ### ✅ Preparación de Datasets y Tuning
 
-- Validación de esquemas JSON, chequeo de balance entre categorías y estimación de esfuerzo/coste de etiquetado en:
-  - `src/core/dataset_utils.py`
-  - `src/core/dataset.py`
-  - `src/pipelines/dataset_tuning.py`
+* Validación de esquemas JSON, chequeo de balance entre categorías y estimación de esfuerzo/coste de etiquetado en `src/core/dataset_utils.py`, `src/core/dataset.py` y `src/pipelines/dataset_tuning.py`.
 
 ---
 
@@ -373,147 +476,85 @@ Ejemplo del archivo `.env`:
 GEMINI_API_KEY=tu_clave_de_api_aqui
 ```
 
-> **Importante:** Nunca subas tu archivo `.env` al repositorio. Mantén este archivo incluido en `.gitignore`.
+> **Importante:** Nunca subas tu archivo `.env` al repositorio ni lo incluyas en la imagen Docker. Mantén este archivo incluido en `.gitignore` y `.dockerignore`.
 
 ---
 
 ## 📝 Verificación de Resiliencia y Ejecución en Contenedor Docker
 
-### Comando de Montaje Utilizado
+### Comando de Montaje Utilizado (Ensayo de Resiliencia Gate 1)
 
 ```powershell
 docker run --rm -it -v ${PWD}:/app -w /app python:3.10-slim bash
 ```
 
----
-
 ### Hallazgos Durante la Ejecución
 
 #### 1. Saturación de Cuotas y Disponibilidad
 
-Al ejecutar el banco de pruebas, el modelo primario respondió en ocasiones con códigos de error asociados a límites de capacidad y disponibilidad:
-
-- `429 (Cuota excedida)`
-- `503 (Servicio no disponible)`
-
-Estos errores fueron observados durante los reintentos automáticos implementados por el sistema.
+Al ejecutar el banco de pruebas, el modelo primario respondió en ocasiones con códigos de error asociados a límites de capacidad y disponibilidad (`429 Cuota excedida` y `503 Servicio no disponible`), interceptados durante los reintentos automáticos.
 
 #### 2. Aislamiento y Gestión de Credenciales
 
-El archivo `.env` local fue leído de forma correcta y segura dentro del contenedor mediante el volumen mapeado (`-v`), sin necesidad de reinyectar secretos o credenciales dentro de la imagen Docker.
-
----
+El archivo `.env` local fue leído de forma segura dentro del contenedor mediante el volumen mapeado (`-v`), sin necesidad de reinyectar secretos dentro de la imagen Docker.
 
 ### Ajustes y Soluciones Aplicadas
 
-#### 1. Conmutación por Error (Fallback)
-
-El sistema de resiliencia implementado interceptó correctamente los errores:
-
-- `429`
-- `503`
-
-Ante estas situaciones, la aplicación conmutó automáticamente hacia los modelos secundarios de respaldo configurados, permitiendo la continuidad del procesamiento.
-
-#### 2. Validación de Estructura JSON
-
-A pesar de los incidentes iniciales relacionados con la disponibilidad de red del modelo principal, la ejecución finalizó correctamente y los esquemas JSON fueron validados con éxito.
-
-#### 3. Persistencia de Evidencias
-
-El resultado completo del ensayo quedó registrado automáticamente en el archivo:
-
-```text
-prompts/registro_resultados.json
-```
-
----
-
-### Resultado del Ensayo
-
-- ✅ Ejecución validada en entorno aislado.
-- ✅ Lectura segura de variables de entorno mediante archivo `.env`.
-- ✅ Activación correcta de estrategias de resiliencia y fallback.
-- ✅ Validación exitosa de esquemas JSON.
-- ✅ Generación automática de evidencias en archivo de resultados.
-
----
+1. **Conmutación por Error (Fallback):** El sistema conmutó automáticamente hacia los modelos secundarios configurados ante errores `429` y `503`.
+2. **Validación de Estructura JSON:** Los esquemas JSON fueron validados con éxito tras la conmutación.
+3. **Persistencia de Evidencias:** El resultado del ensayo quedó registrado en `prompts/registro_resultados.json`.
 
 ### Registro del ensayo de rate limit y costos
 
-- **Fecha:** 2026-10-28
-- **Peticiones enviadas:** 5 solicitudes de prueba + evaluación del banco de prompts
-- **Petición donde apareció el primer 429 / fallback:** En la Solicitud #1 (`gemini-3.5-flash` agotó sus reintentos por cuota excedida y aplicó fallback exitoso a `gemini-3.5-flash-lite`).
-- **Esperas observadas:** 2.94s, 4.49s (backoff exponencial con jitter y memoria inteligente de modelo funcionando correctamente).
-- **Costo total del ensayo:** $0.00020 USD
-- **Resultado:** Las peticiones completaron su ciclo con éxito tras el respaldo, la estructura de los JSONs fue validada correctamente y el registro final se exportó de forma automatizada en `prompts/registro_resultados.json`.
-
-### Conclusión
-
-La prueba confirmó que la arquitectura implementada es capaz de mantener la continuidad operativa frente a errores de cuota y disponibilidad del proveedor principal. Además, se verificó la correcta gestión de credenciales, la validación de los datos generados y la persistencia automática de evidencias para auditoría y evaluación.
+* **Fecha:** 2026-10-28
+* **Peticiones enviadas:** 5 solicitudes de prueba + evaluación del banco de prompts
+* **Petición donde apareció el primer 429 / fallback:** Solicitud #1 (`gemini-3.5-flash` agotó reintentos por cuota excedida y aplicó fallback exitoso a `gemini-3.5-flash-lite`).
+* **Esperas observadas:** 2.94s, 4.49s (backoff exponencial con jitter y memoria inteligente de modelo).
+* **Costo total del ensayo:** $0.00020 USD
+* **Resultado:** Peticiones completadas con éxito, JSON validados y registro exportado en `prompts/registro_resultados.json`.
 
 ---
 
-**Estado final:** ✅ Ensayo completado satisfactoriamente.
+## 🧪 Ejecución de Pruebas Unitarias y de API
 
-**Compatible con:**
-
-- GitHub
-- GitLab
-- Azure DevOps
-- Revisión de rúbrica Gate 1
-
-## 🧪 Ejecución de Pruebas Unitarias
-
-El proyecto incluye una suite de pruebas automatizadas con pytest ubicada en la carpeta `tests/`, además de `verificar_servicio.py` para validar los criterios del servicio CredIA. Para ejecutarlas, asegúrate de tener tu entorno virtual activo y corre:
+Con el entorno virtual activo (`requirements-dev.txt` instalado):
 
 ```bash
+# Verificación de criterios de CredIA
 python verificar_servicio.py
+
+# Pruebas de integración de la API CredIA y registro de los 14 casos
+pytest test_api.py -v
+python registrar_pruebas.py
+
+# Suite de pruebas unitarias de pipelines, clientes y supervisión
 pytest tests/ -v
 ```
 
+---
+
 ## 🧪 Pruebas desde Swagger
 
-1. Arranca el servidor:
+1. Arranca el servidor localmente (`uvicorn servicio.main:app --reload`) o levanta el contenedor Docker (`docker run -d --name credia -p 8000:8000 credia-servicio:0.2`).
+2. Accede a `http://127.0.0.1:8000/docs`.
+3. Selecciona cualquier endpoint (`GET /salud`, `POST /evaluaciones`, `POST /evaluaciones/{solicitud_id}/revision`).
+4. Pulsa **Try it out**, completa el cuerpo solicitado y ejecuta mediante **Execute**.
+5. Verifica validaciones Pydantic, códigos HTTP (`200`, `404`, `405`, `422`), ejemplos generados por OpenAPI, semáforos y decisiones de CredIA.
 
-```bash
-uvicorn servicio.main:app --reload
-```
-
-2. Accede a:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-3. Selecciona cualquier endpoint.
-
-4. Pulsa **Try it out**.
-
-5. Completa el cuerpo solicitado y ejecuta la petición mediante **Execute**.
-
-6. Verifica:
-
-- Validaciones Pydantic.
-- Respuestas HTTP.
-- Ejemplos generados por OpenAPI.
-- Esquemas de entrada y salida.
-- Semáforos y decisiones de CredIA.
 ---
 
 ## 📚 Documentación
 
 La carpeta `docs/` contiene:
 
-- `ficha_diseño_funcional.md` y `revision_alcance.md` para CredIA.
-- Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
-- Decisiones técnicas (`eleccion_arquitectura.md`, `decision_personalizacion.md`).
-- Revisiones manuales.
-- Evidencias de ejecución.
-- Validaciones de trazabilidad y supervisión.
+* `ficha_diseño_funcional.md` y `revision_alcance.md` para CredIA.
+* Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
+* Decisiones técnicas (`eleccion_arquitectura.md`, `decision_personalizacion.md`).
+* Revisiones manuales (`REVISION_MANUAL.md`).
+* Evidencias de ejecución y validaciones de trazabilidad y supervisión.
 
 ---
 
 ## 👨‍💻 Autor
 
-Proyecto desarrollado por *Odette Gallo* para la evaluación **Gate 1 - Especialización en Desarrollo con IA Generativa (Accenture)** y el servicio **CredIA**.
+Proyecto desarrollado por *Odette Gallo* para la evaluación **Especialización en Desarrollo con IA Generativa (Accenture)** y el servicio **CredIA**.

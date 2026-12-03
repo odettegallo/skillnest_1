@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path
 
-from servicio import logica
+from servicio import logica, config
 from servicio.errores import registrar
 from servicio.esquemas import (
     DecisionHumana,
@@ -45,14 +45,16 @@ app = FastAPI(
 registrar(app)
 
 
-@app.get(
-    "/salud",
-    tags=["operacion"],
-    summary="Verificar estado del servicio CredIA",
-)
-def salud() -> dict[str, str]:
-    """Devuelve el estado operativo básico del servicio."""
-    return {"estado": "ok", "servicio": "credia"}
+@app.get("/salud", tags=["sistema"], summary="Comprobar el servicio")
+def salud():
+    modelo = (
+        "configurado" if config.modelo_configurado() else "sin clave"
+    )
+    return {
+        "estado": "ok",
+        "entorno": config.entorno(),
+        "modelo": modelo,
+    }
 
 
 @app.post(
