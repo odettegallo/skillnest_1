@@ -1,6 +1,6 @@
+import json
 import os
 import re
-import json
 import time
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -12,6 +12,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
+from servicio import cadena
+from servicio.contratos import ContratoIncumplido
 from servicio.esquemas import (
     DecisionHumana,
     IndicadorEvaluado,
@@ -68,7 +70,6 @@ def _registrar_traza_jsonl(
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     with open(ruta, "a", encoding="utf-8") as archivo:
         archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
-
 
 
 def sanitizar_texto(texto: str, max_chars: int = 600) -> str:
@@ -200,7 +201,7 @@ def _recuperar_politicas_y_sintesis(
     solicitud: SolicitudEvaluacion,
     antecedentes_limpios: str,
 ) -> tuple[list[str], str]:
-    """Recupera políticas relevantes desde el vectorstore o usa respaldo local."""
+    """Delega en servicio.cadena validando contratos y usando vectorstore si está activo."""
     politicas_base = [
         "Politica_Riesgo_CredIA_v1.md#Ratios-y-Semaforos",
         "Politica_Riesgo_CredIA_v1.md#Revision-Humana-Amarillo",
@@ -210,27 +211,30 @@ def _recuperar_politicas_y_sintesis(
         f"antecedentes: {antecedentes_limpios}"
     )
 
+    # 1. Ejecuta la cadena modular con validación de contratos en frontera
+    sintesis_cadena, fuentes_cadena = cadena.ejecutar(resumen_caso)
+    politicas_finales = list(dict.fromkeys(fuentes_cadena + politicas_base))
+
+    # 2. Si hay clave y vectorstore real, enriquece con recuperación RAG
     bundle = _obtener_cadena()
     if bundle is not None:
         try:
             docs = bundle["retriever"].invoke(resumen_caso)
-            fuentes = [
+            fuentes_rag = [
                 doc.metadata.get("source") or doc.metadata.get("fuente") or "Politica_Riesgo_CredIA_v1.md"
                 for doc in docs
                 if getattr(doc, "metadata", None)
             ]
             contexto = "\n\n".join(getattr(doc, "page_content", "") for doc in docs)
-            sintesis = bundle["chain"].invoke({"contexto": contexto, "caso": resumen_caso})
-            politicas_finales = list(dict.fromkeys(fuentes + politicas_base))
-            return politicas_finales, sanitizar_texto(sintesis, max_chars=400)
+            sintesis_rag = bundle["chain"].invoke({"contexto": contexto, "caso": resumen_caso})
+            politicas_finales = list(dict.fromkeys(fuentes_rag + politicas_finales))
+            return politicas_finales, sanitizar_texto(sintesis_rag, max_chars=400)
+        except ContratoIncumplido:
+            raise
         except Exception:
             pass
 
-    sintesis_respaldo = (
-        "Evaluación ejecutada bajo reglas determinísticas de CredIA y política de "
-        "riesgo simulada; las alertas AMARILLO requieren validación humana previa."
-    )
-    return politicas_base, sintesis_respaldo
+    return politicas_finales, sanitizar_texto(sintesis_cadena, max_chars=400)
 
 
 def _construir_memo(
@@ -278,8 +282,8 @@ def _construir_memo(
 
 
 def evaluar_solicitud(solicitud: SolicitudEvaluacion) -> ResultadoEvaluacion:
-    inicio_ms = time.perf_counter()
     """Evalúa una solicitud crediticia simulada y persiste su estado."""
+    inicio_ms = time.perf_counter()
     empresa_limpia = sanitizar_texto(solicitud.empresa, max_chars=150)
     antecedentes_limpios = sanitizar_texto(solicitud.antecedentes, max_chars=600)
 
@@ -323,15 +327,15 @@ def evaluar_solicitud(solicitud: SolicitudEvaluacion) -> ResultadoEvaluacion:
         memo_riesgo=memo,
     )
     EVALUACIONES[solicitud.solicitud_id] = resultado
- 
+
     _registrar_traza_jsonl(
-    evento="evaluacion_creada",
-    solicitud_id=resultado.solicitud_id,
-    estado=resultado.estado,
-    requiere_revision_humana=resultado.requiere_revision_humana,
-    semaforos={ind.nombre: ind.semaforo for ind in resultado.indicadores},
-    inicio_ms=inicio_ms,
-)
+        evento="evaluacion_creada",
+        solicitud_id=resultado.solicitud_id,
+        estado=resultado.estado,
+        requiere_revision_humana=resultado.requiere_revision_humana,
+        semaforos={ind.nombre: ind.semaforo for ind in resultado.indicadores},
+        inicio_ms=inicio_ms,
+    )
     return resultado
 
 
@@ -344,8 +348,8 @@ def resolver_revision_humana(
     solicitud_id: str,
     decision_humana: DecisionHumana,
 ) -> ResultadoEvaluacion | None:
-    inicio_ms = time.perf_counter()
     """Resuelve una evaluación existente según la decisión del revisor humano."""
+    inicio_ms = time.perf_counter()
     actual = EVALUACIONES.get(solicitud_id)
     if actual is None:
         return None
@@ -382,11 +386,11 @@ def resolver_revision_humana(
     EVALUACIONES[solicitud_id] = actualizado
 
     _registrar_traza_jsonl(
-    evento="revision_humana_resuelta",
-    solicitud_id=actualizado.solicitud_id,
-    estado=actualizado.estado,
-    requiere_revision_humana=actualizado.requiere_revision_humana,
-    semaforos={ind.nombre: ind.semaforo for ind in actualizado.indicadores},
-    inicio_ms=inicio_ms,
-)
+        evento="revision_humana_resuelta",
+        solicitud_id=actualizado.solicitud_id,
+        estado=actualizado.estado,
+        requiere_revision_humana=actualizado.requiere_revision_humana,
+        semaforos={ind.nombre: ind.semaforo for ind in actualizado.indicadores},
+        inicio_ms=inicio_ms,
+    )
     return actualizado

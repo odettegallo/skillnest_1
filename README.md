@@ -702,6 +702,16 @@ pytest tests/ -v
 
 ---
 
+## Cadena modular, guardias de contrato y diagnóstico
+
+La lógica de recuperación y síntesis en `servicio/cadena.py` está dividida en componentes con validación de contrato en sus fronteras mediante `servicio/contratos.py` (`ContratoIncumplido`, `Fragmento` y `exigir`):
+
+- **Diagnóstico paso a paso (sin Docker):**
+  ```bash
+  python diagnostico.py
+
+---
+
 ## 📚 Documentación
 
 La carpeta `docs/` contiene:
