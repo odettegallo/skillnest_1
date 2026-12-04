@@ -16,3 +16,13 @@ def test_empaquetar_con_lista_vacia_entrega_fuentes_vacias():
     texto, fuentes = cadena.empaquetar("Sin fragmentos", [])
     assert texto == "Sin fragmentos"
     assert fuentes == []
+
+
+def test_contrato_empaquetar_devuelve_tupla_texto_y_lista_fuentes():
+    for fragmentos in ([], [{"fuente": "f1", "texto": "t1"}, {"fuente": "f1", "texto": "t2"}]):
+        salida = cadena.empaquetar("Respuesta", fragmentos)
+        assert isinstance(salida, tuple) and len(salida) == 2
+        texto, fuentes = salida
+        assert isinstance(texto, str)
+        assert isinstance(fuentes, list)
+        assert len(fuentes) == len(set(fuentes))

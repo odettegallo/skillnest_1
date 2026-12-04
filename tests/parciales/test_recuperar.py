@@ -19,3 +19,13 @@ def test_recuperar_entrega_respaldo_ante_consulta_sin_palabras_clave():
     fragmentos = cadena.recuperar("xyz_sin_coincidencia_especifica")
     assert len(fragmentos) == 1
     assert fragmentos[0]["fuente"] == "Politica_Riesgo_CredIA_v1.md#Ratios-y-Semaforos"
+
+
+def test_contrato_fragmentos_tienen_fuente_y_texto_como_texto():
+    for consulta in ("liquidez", "alerta amarillo", "consulta_sin_match"):
+        fragmentos = cadena.recuperar(consulta)
+        assert isinstance(fragmentos, list) and len(fragmentos) >= 1
+        for frag in fragmentos:
+            assert set(frag.keys()) == {"fuente", "texto"}
+            assert isinstance(frag["fuente"], str) and len(frag["fuente"]) > 0
+            assert isinstance(frag["texto"], str) and len(frag["texto"]) > 0

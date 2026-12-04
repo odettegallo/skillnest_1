@@ -22,3 +22,13 @@ def test_construir_prompt_mantiene_formato_de_contexto():
     prompt = cadena.construir_prompt("Consulta de prueba", fragmentos)
     assert "Contexto:\n" in prompt
     assert "\nConsulta:\nConsulta de prueba" in prompt
+
+
+def test_contrato_construir_prompt_devuelve_string_no_vacio():
+    for fragmentos in (
+        [],
+        [{"fuente": "f1", "texto": "t1"}],
+        [{"fuente": "f1", "texto": "t1"}, {"fuente": "f2", "texto": "t2"}],
+    ):
+        prompt = cadena.construir_prompt("Consulta", fragmentos)
+        assert isinstance(prompt, str) and len(prompt.strip()) > 0

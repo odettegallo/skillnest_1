@@ -29,3 +29,10 @@ def test_doble_fijo_registra_prompt_y_responde():
     salida = doble.generar(prompt)
     assert salida == "Síntesis controlada de prueba."
     assert doble.prompts_recibidos == [prompt]
+
+
+def test_contrato_modelo_simulado_siempre_retorna_string():
+    modelo = cadena.ModeloSimulado()
+    for prompt in ("", "Contexto:\nConsulta:\nCaso 1"):
+        salida = modelo.generar(prompt)
+        assert isinstance(salida, str) and len(salida) > 0
