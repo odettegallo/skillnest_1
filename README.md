@@ -24,14 +24,15 @@ plantilla-repositorio-base/
 │   ├── decision_personalizacion.md
 │   ├── diagrama_arquitectura_API.png
 │   ├── diagrama_arquitectura_CREDIA.png
-│   ├── eleccion_arquitectura.md
-│   ├── evidencia_peticion.png
+│   ├── elección_arquitectura.md
+│   ├── evidencia_petición.png
 │   ├── ficha_diseño_funcional.md
 │   ├── limites_autonomía_agent.md
-│   ├── limites_metrica.md
+│   ├── limites_métrica.md
+│   ├── registro_pruebas.md
 │   ├── revision_alcance.md
 │   ├── REVISION_MANUAL.md
-│   ├── validacion_revisión_trazas.png
+│   ├── validación_revisión_trazas.png
 │   └── verificacion_cruzada.md
 │
 ├── interfaz/                           # Interfaz web que consume la API de CredIA (puerto 8080)
@@ -131,6 +132,7 @@ plantilla-repositorio-base/
 │   └── main.py
 │
 ├── tests/
+│   ├── test_api.py                     # Suite de pruebas de integración contra la API de CredIA
 │   ├── test_chain_3_steps.py
 │   ├── test_client.py
 │   ├── test_gate2.py
@@ -154,8 +156,8 @@ plantilla-repositorio-base/
 ├── registrar_pruebas.py                # Ejecución y registro de evidencia de los 14 casos de prueba
 ├── requirements.txt                    # Dependencias de producción del servicio
 ├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx2)
-├── test_api.py                         # Suite de pruebas de integración contra la API de CredIA
 ├── verificar_dockerfile.py
+├── verificar_entrega.py                # Comprobaciones ENT-1..ENT-7 (composición, README, puertos, verificación cruzada y secretos)
 ├── verificar_imagen.py
 ├── verificar_servicio.py
 ├── verificar_stack.py                  # Comprobaciones STK-1..STK-7 del stack Docker Compose
@@ -418,6 +420,78 @@ PASA STK-7 se apaga sin dejar restos -> no queda ningun contenedor del proyecto
 
 ---
 
+## Requisitos
+
+* Docker y Docker Compose instalados. Comprueba con `docker compose version`.
+* Puertos `8000` (API) y `8080` (interfaz) libres en tu equipo.
+* Opcional, para ejecutar los verificadores locales: Python 3.10 o superior y un entorno virtual con las dependencias de `requirements.txt` y `requirements-dev.txt` (ver la guía de instalación local).
+
+## Configuración
+
+1. Copia el archivo de ejemplo: `cp .env.example .env` (en Windows PowerShell: `Copy-Item .env.example .env`).
+2. Completa los valores en `.env`. El archivo `.env` está ignorado por Git y no se incluye en las imágenes Docker.
+   * `GEMINI_API_KEY` (secreto): clave de la API de Google Gemini. Puede quedar vacía; el servicio arranca y `/salud` indica el estado del modelo o la clave.
+   * `ENTORNO` (configuración): `desarrollo` o `produccion`. Por defecto es `desarrollo`.
+
+## Cómo arrancar
+
+Ejecuta desde la raíz del repositorio:
+
+```bash
+docker compose up -d --build --wait
+```
+
+Construye `credia/api:0.3` y `credia/interfaz:0.1` y espera a que estén `healthy`. La interfaz solo arranca cuando la API está sana. La API queda en `http://127.0.0.1:8000/docs` y la interfaz en `http://127.0.0.1:8080`.
+
+> Si antes levantaste el contenedor suelto `credia` (sección de Despliegue con Docker), deténlo con `docker rm -f credia`: usa el mismo puerto `8000`.
+
+## Cómo comprobar que funciona
+
+Con el stack levantado:
+
+```bash
+docker compose ps
+```
+
+Ambos servicios deben mostrar `(healthy)`. Además, `http://127.0.0.1:8000/salud` responde con `estado: ok` y la interfaz en `http://127.0.0.1:8080` permite enviar una evaluación.
+
+| Qué confirmas | Comando | Resultado esperado |
+|---|---|---|
+| La composición es válida | `docker compose config --quiet` | No imprime nada |
+| Los Dockerfiles cumplen las reglas | `python verificar_dockerfile.py` | 7 de 7 reglas cumplidas |
+| Los servicios no corren como root | `docker compose exec api id` y `docker compose exec interfaz id` | `uid=10001(app)` |
+| No hay secretos en el repositorio ni en la imagen | `python buscar_secretos.py credia/api:0.3` | 5 de 5 comprobaciones cumplidas |
+| Los 14 casos pasan contra la API | `python cliente_externo.py` | `PASA` en `V-01` a `V-04` e `I-01` a `I-10` |
+| El stack levanta, pasa los casos y se apaga | `python verificar_stack.py` | 7 de 7 comprobaciones cumplidas |
+| La entrega está completa | `python verificar_entrega.py` | 7 de 7 comprobaciones cumplidas |
+
+`verificar_stack.py` apaga el stack al terminar; si quieres seguir usándolo, vuelve a levantarlo con `docker compose up -d --wait`.
+
+## Cómo detener
+
+```bash
+docker compose down
+```
+
+Elimina los contenedores y la red del proyecto. Si usaste el contenedor suelto `credia`, elimínalo con `docker rm -f credia`.
+
+## Problemas frecuentes
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| `port is already allocated` o `address already in use` en `8000` u `8080` | Otro proceso o contenedor usa el puerto (por ejemplo `uvicorn` local o el contenedor `credia`) | Detén ese proceso, o ejecuta `docker rm -f credia`. Revisa con `docker ps`. |
+| `Cannot connect to the Docker daemon` | Docker Desktop no está en ejecución | Inicia Docker Desktop, espera a que esté listo y repite el comando. |
+| `docker compose up --wait` termina con error o un servicio queda `unhealthy` | La API no arrancó bien; la interfaz espera a que la API esté sana | Revisa `docker compose ps` y `docker compose logs api`, corrige y repite. |
+| `/salud` no muestra el modelo como configurado | `GEMINI_API_KEY` vacía o ausente en `.env` | Completa `.env` y ejecuta `docker compose up -d --build --wait`. |
+| La interfaz responde `api_no_disponible` | La interfaz no puede contactar a la API | Comprueba que la API esté `healthy` con `docker compose ps`. |
+| `buscar_secretos.py` no encuentra la imagen `credia/api:0.3` | La imagen aún no se construyó | Ejecuta primero `docker compose up -d --build --wait`. |
+
+## Verificación cruzada
+
+El registro de la revisión del despliegue desde un clon limpio (autoevaluación) está en `docs/verificacion_cruzada.md`.
+
+---
+
 ## 🔐 Auditoría de Secretos
 
 El script `buscar_secretos.py` ejecuta cinco comprobaciones (`SEC-1` a `SEC-5`) sobre los archivos del proyecto, el repositorio git y la imagen Docker:
@@ -456,7 +530,7 @@ La función `es_inocuo()` descarta los falsos positivos en `SEC-1`, `SEC-4` y `S
 * Valores que empiezan con `tu_` (marcadores de posición como `tu_clave_de_api_aqui`).
 * Variables públicas de la imagen base listadas en `NOMBRES_PUBLICOS` (`GPG_KEY`, la huella pública con la que se verifica la descarga de Python).
 
-Una clave real (por ejemplo `AIza...` o `MI_TOKEN=abcdef123456789`) sigue siendo detectada.
+Una clave real (por ejemplo `AIza...` o `MI_TOKEN=tu_abcdef123456789`) sigue siendo detectada.
 
 > **Nota:** el marcador `tu_clave_de_api_aqui` se conserva intencionadamente en `.env.example` y en este `README.md`, porque documenta dónde va la clave real. La clave verdadera vive únicamente en el archivo `.env`, que está en `.gitignore` y `.dockerignore`, y nunca se copia a la imagen.
 
@@ -509,7 +583,7 @@ Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
 * **`servicio/logica.py`:** cálculo de ratios financieros (`liquidez_corriente`, `endeudamiento_p_pat`, `deuda_financiera_ebitda`, `dscr`), asignación de semáforos (`VERDE`, `AMARILLO`, `ROJO`), citación de políticas, sanitización de *prompt injection*, pausa en `revision_humana_pendiente` con resolución humana y trazabilidad JSONL en `reports/`.
 * **`servicio/main.py`:** endpoints REST `/salud`, `POST /evaluaciones` y `POST /evaluaciones/{solicitud_id}/revision` con documentación automática en `/docs` y `/openapi.json`.
 * **`Dockerfile` y `.dockerignore`:** empaquetado aislado con `python:3.11-slim`, usuario no privilegiado `app` (UID `10001`), `HEALTHCHECK` y separación de dependencias (`requirements.txt` / `requirements-dev.txt`).
-* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `test_api.py` y `cliente_externo.py` (14/14 casos aprobados contra el contenedor).
+* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `tests/test_api.py` y `cliente_externo.py` (14/14 casos aprobados contra el contenedor).
 
 ### ✅ Resiliencia, Fallback y Control de Excepciones
 
@@ -609,7 +683,7 @@ Con el entorno virtual activo (`requirements-dev.txt` instalado):
 python verificar_servicio.py
 
 # Pruebas de integración de la API CredIA y registro de los 14 casos
-pytest test_api.py -v
+pytest tests/test_api.py -v
 python registrar_pruebas.py
 
 # Suite de pruebas unitarias de pipelines, clientes y supervisión
@@ -632,11 +706,11 @@ pytest tests/ -v
 
 La carpeta `docs/` contiene:
 
-* `ficha_diseño_funcional.md` y `revision_alcance.md` para CredIA.
+* `docs/ficha_diseño_funcional.md` y `docs/revision_alcance.md` para CredIA.
 * Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
-* Decisiones técnicas (`eleccion_arquitectura.md`, `decision_personalizacion.md`).
-* Revisiones manuales (`REVISION_MANUAL.md`).
-* Verificación cruzada del despliegue desde un clon limpio (`verificacion_cruzada.md`).
+* Decisiones técnicas (`docs/elección_arquitectura.md`, `docs/decision_personalizacion.md`).
+* Revisiones manuales (`docs/REVISION_MANUAL.md`).
+* Verificación cruzada del despliegue desde un clon limpio (`docs/verificacion_cruzada.md`).
 * Evidencias de ejecución y validaciones de trazabilidad y supervisión.
 
 ---
