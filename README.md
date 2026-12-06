@@ -1,6 +1,6 @@
 # Especialización en Desarrollo con IA Generativa (Accenture)
 
-Aplicación en Python y LangChain conectada a la API de Google Gemini, que integra **CredIA** (servicio de evaluación crediticia simulada en tres capas con FastAPI y Pydantic, cálculo de ratios y semáforos, pausa de revisión humana ante alertas `AMARILLO`, sanitización de *prompt injection*, vistas HTML en `credia_views/`, contenedorización con Docker y verificación automatizada), además de los módulos previos de resiliencia, fallback, RAG con ChromaDB, agentes con supervisión y telemetría.
+Aplicación en Python y LangChain conectada a la API de Google Gemini, que integra **CredIA** (servicio de evaluación crediticia simulada en tres capas con FastAPI y Pydantic, cálculo de ratios y semáforos, pausa de revisión humana ante alertas `AMARILLO`, sanitización de *prompt injection*, vistas HTML en `credia_views/`, contenedorización con Docker y verificación automatizada de extremo a extremo), además de los módulos previos de resiliencia, fallback, RAG con ChromaDB, agentes con supervisión y telemetría.
 
 ---
 
@@ -20,7 +20,8 @@ plantilla-repositorio-base/
 │   ├── main_v3.py
 │   └── ver_esquema.py
 │
-├── docs/                               # Documentación técnica, ficha funcional y evidencias
+├── docs/                               # Documentación técnica, ficha funcional, bitácoras y evidencias
+│   ├── bitacora_ajustes.md             # Registro de iteraciones de ajuste E2E (conservar / descartar)
 │   ├── decision_personalizacion.md
 │   ├── diagrama_arquitectura_API.png
 │   ├── diagrama_arquitectura_CREDIA.png
@@ -64,6 +65,8 @@ plantilla-repositorio-base/
 │
 ├── servicio/                           # Servicio HTTP CredIA en 3 capas (FastAPI)
 │   ├── __init__.py
+│   ├── cadena.py                       # Cadena modular de recuperación y síntesis
+│   ├── contratos.py                    # Guardias de contrato entre componentes (ContratoIncumplido, Fragmento, exigir)
 │   ├── esquemas.py                     # Contratos Pydantic (entradas, salidas, memo y decisión humana)
 │   ├── logica.py                       # Ratios, semáforos, políticas, anti-inyección y revisión humana
 │   └── main.py                         # Endpoints FastAPI (/salud, /evaluaciones, /evaluaciones/{id}/revision)
@@ -150,13 +153,17 @@ plantilla-repositorio-base/
 ├── cliente_externo.py                  # Cliente HTTP externo para validar el servicio desplegado
 ├── compose.yaml                        # Stack Docker Compose: api (8000) + interfaz (8080)
 ├── consulta.json
+├── diagnostico.py                      # Diagnóstico paso a paso de la cadena modular sin Docker
 ├── Dockerfile                          # Imagen Docker optimizada con usuario sin privilegios y HEALTHCHECK
+├── ejecutar_escenarios.py              # Ejecutor E2E contra interfaz y API (soporta --dos-veces)
+├── escenarios.py                       # 13 escenarios E2E (E-01..E-13) en 7 categorías (incluye fuera de alcance, error esperado y control)
 ├── pyproject.toml
 ├── pytest.ini
 ├── registrar_pruebas.py                # Ejecución y registro de evidencia de los 14 casos de prueba
 ├── requirements.txt                    # Dependencias de producción del servicio
-├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx2)
+├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx)
 ├── verificar_dockerfile.py
+├── verificar_ejecucion.py              # Comprobaciones EJE-1..EJE-5 de ejecución E2E, repetibilidad y coherencia con bitácora
 ├── verificar_entrega.py                # Comprobaciones ENT-1..ENT-7 (composición, README, puertos, verificación cruzada y secretos)
 ├── verificar_imagen.py
 ├── verificar_servicio.py
@@ -201,7 +208,7 @@ Las dependencias están separadas entre producción (`requirements.txt`) y desar
 # Dependencias del servicio en producción
 pip install -r requirements.txt
 
-# Opcional: dependencias de desarrollo y pruebas (incluye pytest y httpx2)
+# Opcional: dependencias de desarrollo y pruebas (incluye pytest y httpx)
 pip install -r requirements-dev.txt
 
 pip install -e .
@@ -350,7 +357,7 @@ docker rm -f credia
 `compose.yaml` levanta dos servicios del proyecto `credia`:
 
 | Servicio | Imagen | Puerto | Descripción |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `api` | `credia/api:0.3` | `8000` | Servicio CredIA (FastAPI), construido desde la raíz del repositorio. |
 | `interfaz` | `credia/interfaz:0.1` | `8080` | Interfaz web construida desde `./interfaz`; consume la API mediante `API_URL=http://api:8000`. |
 
@@ -395,7 +402,7 @@ python verificar_stack.py
 El script levanta el stack, ejecuta siete comprobaciones y lo apaga siempre al terminar (bloque `finally`), sin dejar contenedores del proyecto:
 
 | Id | Comprobación |
-|---|---|
+| --- | --- |
 | `STK-1` | `compose.yaml` es válido. |
 | `STK-2` | Los servicios arrancan: `docker compose up --wait` termina sin errores. |
 | `STK-3` | Todos los servicios están sanos (`healthy`). |
@@ -416,6 +423,41 @@ PASA STK-6 la tabla de casos pasa -> 14 de 14 casos en la API
 PASA STK-7 se apaga sin dejar restos -> no queda ningun contenedor del proyecto
 
 7 de 7 comprobaciones cumplidas
+```
+
+---
+
+## 🎯 Ejecución Verificada de Extremo a Extremo (E2E) y Bitácora
+
+Para validar el comportamiento de la solución completa (interfaz y API) frente a distintos tipos de solicitudes, límites de esquema y estabilidad entre corridas, el proyecto incorpora:
+
+* **`escenarios.py`:** define 13 escenarios (`E-01` a `E-13`) distribuidos en 7 categorías (`frecuente`, `variante`, `compuesta`, `fuera de alcance`, `sin mezcla`, `error esperado` y `control`), incluyendo la validación del límite máximo de 1000 caracteres en `antecedentes` (`E-12` con 1001 caracteres → HTTP `422`).
+* **`ejecutar_escenarios.py`:** ejecuta la batería de escenarios contra la interfaz y la API, mostrando tiempos de respuesta, estado HTTP y motivos de fallo. Con `--dos-veces` verifica que dos corridas consecutivas produzcan firmas idénticas.
+* **`docs/bitacora_ajustes.md`:** registra de forma trazable cada iteración de ajuste (`Iteración`, `Qué falló`, `Palanca`, `Cambio`, `Antes`, `Después`, `Decisión` en `conservar` o `descartar`).
+* **`verificar_ejecucion.py`:** audita automáticamente el conjunto de escenarios, el formato de la bitácora, la salud de los servicios, el cumplimiento de los 13 escenarios y la coherencia con la última iteración conservada.
+
+### Comandos de ejecución E2E
+
+Con el stack levantado (`docker compose up -d --build --wait`):
+
+```bash
+# Ejecutar los 13 escenarios y verificar repetibilidad en dos corridas
+python ejecutar_escenarios.py --dos-veces
+
+# Ejecutar el verificador de ejecución E2E y bitácora (EJE-1..EJE-5)
+python verificar_ejecucion.py
+```
+
+### Resultado obtenido (`verificar_ejecucion.py`)
+
+```text
+PASA  EJE-1 escenarios completos -> 13 escenarios en 7 categorias
+PASA  EJE-2 bitácora de ajustes -> 3 iteraciones, 2 con mejora conservada
+PASA  EJE-3 la solución responde -> la interfaz y la API responden en /salud
+PASA  EJE-4 los escenarios se cumplen -> 13 de 13 escenarios cumplidos
+PASA  EJE-5 repetible y coherente con la bitácora -> dos corridas iguales; 13 de 13 como en la bitácora
+
+5 de 5 comprobaciones cumplidas
 ```
 
 ---
@@ -456,12 +498,14 @@ docker compose ps
 Ambos servicios deben mostrar `(healthy)`. Además, `http://127.0.0.1:8000/salud` responde con `estado: ok` y la interfaz en `http://127.0.0.1:8080` permite enviar una evaluación.
 
 | Qué confirmas | Comando | Resultado esperado |
-|---|---|---|
+| --- | --- | --- |
 | La composición es válida | `docker compose config --quiet` | No imprime nada |
 | Los Dockerfiles cumplen las reglas | `python verificar_dockerfile.py` | 7 de 7 reglas cumplidas |
 | Los servicios no corren como root | `docker compose exec api id` y `docker compose exec interfaz id` | `uid=10001(app)` |
 | No hay secretos en el repositorio ni en la imagen | `python buscar_secretos.py credia/api:0.3` | 5 de 5 comprobaciones cumplidas |
 | Los 14 casos pasan contra la API | `python cliente_externo.py` | `PASA` en `V-01` a `V-04` e `I-01` a `I-10` |
+| Los 13 escenarios E2E son repetibles | `python ejecutar_escenarios.py --dos-veces` | 13 de 13 escenarios cumplidos en ambas corridas |
+| La ejecución E2E y la bitácora son coherentes | `python verificar_ejecucion.py` | 5 de 5 comprobaciones cumplidas |
 | El stack levanta, pasa los casos y se apaga | `python verificar_stack.py` | 7 de 7 comprobaciones cumplidas |
 | La entrega está completa | `python verificar_entrega.py` | 7 de 7 comprobaciones cumplidas |
 
@@ -478,7 +522,7 @@ Elimina los contenedores y la red del proyecto. Si usaste el contenedor suelto `
 ## Problemas frecuentes
 
 | Síntoma | Causa probable | Qué hacer |
-|---|---|---|
+| --- | --- | --- |
 | `port is already allocated` o `address already in use` en `8000` u `8080` | Otro proceso o contenedor usa el puerto (por ejemplo `uvicorn` local o el contenedor `credia`) | Detén ese proceso, o ejecuta `docker rm -f credia`. Revisa con `docker ps`. |
 | `Cannot connect to the Docker daemon` | Docker Desktop no está en ejecución | Inicia Docker Desktop, espera a que esté listo y repite el comando. |
 | `docker compose up --wait` termina con error o un servicio queda `unhealthy` | La API no arrancó bien; la interfaz espera a que la API esté sana | Revisa `docker compose ps` y `docker compose logs api`, corrige y repite. |
@@ -583,7 +627,7 @@ Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
 * **`servicio/logica.py`:** cálculo de ratios financieros (`liquidez_corriente`, `endeudamiento_p_pat`, `deuda_financiera_ebitda`, `dscr`), asignación de semáforos (`VERDE`, `AMARILLO`, `ROJO`), citación de políticas, sanitización de *prompt injection*, pausa en `revision_humana_pendiente` con resolución humana y trazabilidad JSONL en `reports/`.
 * **`servicio/main.py`:** endpoints REST `/salud`, `POST /evaluaciones` y `POST /evaluaciones/{solicitud_id}/revision` con documentación automática en `/docs` y `/openapi.json`.
 * **`Dockerfile` y `.dockerignore`:** empaquetado aislado con `python:3.11-slim`, usuario no privilegiado `app` (UID `10001`), `HEALTHCHECK` y separación de dependencias (`requirements.txt` / `requirements-dev.txt`).
-* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `tests/test_api.py` y `cliente_externo.py` (14/14 casos aprobados contra el contenedor).
+* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `tests/test_api.py`, `cliente_externo.py` (14/14 casos aprobados contra el contenedor), además de la ejecución verificada E2E (`escenarios.py`, `ejecutar_escenarios.py`, `verificar_ejecucion.py` y `docs/bitacora_ajustes.md` con 13/13 escenarios cumplidos).
 
 ### ✅ Resiliencia, Fallback y Control de Excepciones
 
@@ -686,6 +730,10 @@ python verificar_servicio.py
 pytest tests/test_api.py -v
 python registrar_pruebas.py
 
+# Ejecución verificada E2E y comprobación de bitácora (con stack activo)
+python ejecutar_escenarios.py --dos-veces
+python verificar_ejecucion.py
+
 # Suite de pruebas unitarias de pipelines, clientes y supervisión
 pytest tests/ -v
 ```
@@ -702,13 +750,14 @@ pytest tests/ -v
 
 ---
 
-## Cadena modular, guardias de contrato y diagnóstico
+## 🔗 Cadena Modular, Guardias de Contrato y Diagnóstico
 
 La lógica de recuperación y síntesis en `servicio/cadena.py` está dividida en componentes con validación de contrato en sus fronteras mediante `servicio/contratos.py` (`ContratoIncumplido`, `Fragmento` y `exigir`):
 
-- **Diagnóstico paso a paso (sin Docker):**
-  ```bash
-  python diagnostico.py
+```bash
+# Diagnóstico paso a paso de la cadena modular (sin Docker)
+python diagnostico.py
+```
 
 ---
 
@@ -717,6 +766,7 @@ La lógica de recuperación y síntesis en `servicio/cadena.py` está dividida e
 La carpeta `docs/` contiene:
 
 * `docs/ficha_diseño_funcional.md` y `docs/revision_alcance.md` para CredIA.
+* `docs/bitacora_ajustes.md` con el registro de iteraciones de ajuste E2E.
 * Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
 * Decisiones técnicas (`docs/elección_arquitectura.md`, `docs/decision_personalizacion.md`).
 * Revisiones manuales (`docs/REVISION_MANUAL.md`).
