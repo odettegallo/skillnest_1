@@ -1,4 +1,4 @@
-TEXTO_LARGO = "a" * 1001  # 1000 caracteres para prueba de límite de longitud en antecedentes
+TEXTO_LARGO = "a" * 1001  # 1001 caracteres para superar el límite de 1000 en antecedentes
 
 BASE_FINANZAS = {
     "activo_corriente": 120000000,
@@ -189,7 +189,7 @@ ESCENARIOS = [
     {
         "id": "E-12",
         "categoria": "error esperado",
-        "descripcion": "antecedentes de 600 caracteres",
+        "descripcion": "antecedentes de 1001 caracteres",
         "payload": {
             "solicitud_id": "SOL-2026-E12",
             "empresa": "Empresa Limite SpA",
@@ -200,5 +200,20 @@ ESCENARIOS = [
         },
         "estado": 422,
         "contiene": [],
+    },
+    {
+        "id": "E-13",
+        "categoria": "control",
+        "descripcion": "control de estabilidad sobre flujo de caja y cobertura",
+        "payload": {
+            "solicitud_id": "SOL-2026-E13",
+            "empresa": "Inversiones Costanera SpA",
+            "tipo_operacion": "capital_trabajo",
+            "monto_solicitado": 45000000,
+            "antecedentes": "Control base sin alteraciones de semáforo ni alertas extraordinarias.",
+            "finanzas": dict(BASE_FINANZAS),
+        },
+        "estado": 200,
+        "contiene": ["SOL-2026-E13", "dictamen_sugerido"],
     },
 ]
