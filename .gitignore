@@ -34,4 +34,5 @@ consulta.json
 cuerpo_ok.json
 cuerpo_revision.json
 
-reports/trazas_*
+reports/trazas_credia.jsonl
+reports/trazas_rag.jsonl
