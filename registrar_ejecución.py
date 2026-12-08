@@ -42,16 +42,18 @@ COMPONENTES: list[tuple[str, str, str]] = [
         "cálculo determinista en memoria (servicio/logica.py)",
     ),
     (
-        "Modelo generativo",
-        "simulado",
-        "evaluación simulada sin dependencia de red externa ni clave",
-    ),
-    (
         "Datos de evaluación",
         "simulado",
         "casos y finanzas en memoria (escenarios.py / logica.py)",
     ),
 ]
+
+DETALLE_MODELO: dict[str, str] = {
+    "simulado": "ModeloSimulado, sin red ni clave",
+    "respaldo": "ModeloRespaldo, porque el modelo real no esta listo",
+    "real": "modelo real de Gemini",
+    "ninguno": "ningun modelo disponible",
+}
 
 PARTE_MANUAL = """## Qué se observó
 
@@ -159,13 +161,49 @@ def _cargar_modulo_opcional(nombre: str) -> Any | None:
         return None
 
 
-def _verificar_salud(ee_mod: Any | None) -> bool:
-    url_salud = "http://127.0.0.1:8080/salud"
+def _url_api(ee_mod: Any | None) -> str:
+    if ee_mod is not None and hasattr(ee_mod, "DESTINOS"):
+        destinos = getattr(ee_mod, "DESTINOS")
+        if isinstance(destinos, dict) and destinos.get("api"):
+            return str(destinos["api"]).rstrip("/")
+    return "http://127.0.0.1:8000"
+
+
+def _url_interfaz(ee_mod: Any | None) -> str:
     if ee_mod is not None and hasattr(ee_mod, "DESTINOS"):
         destinos = getattr(ee_mod, "DESTINOS")
         if isinstance(destinos, dict) and destinos.get("interfaz"):
-            url_salud = str(destinos["interfaz"]).rstrip("/") + "/salud"
+            return str(destinos["interfaz"]).rstrip("/")
+    return "http://127.0.0.1:8080"
 
+
+def modelo_activo(ee_mod: Any | None = None) -> str:
+    """Pregunta a la API qué modelo atiende: no lo declara el script."""
+    url = _url_api(ee_mod) + "/salud"
+    httpx_mod = _cargar_modulo_opcional("httpx")
+    if httpx_mod is not None:
+        try:
+            resp = httpx_mod.get(url, timeout=5)
+            datos = resp.json()
+            if isinstance(datos, dict):
+                return str(datos.get("modelo_activo", "desconocido"))
+        except Exception:
+            return "desconocido"
+
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            datos = json.loads(resp.read().decode("utf-8"))
+            if isinstance(datos, dict):
+                return str(datos.get("modelo_activo", "desconocido"))
+    except Exception:
+        return "desconocido"
+    return "desconocido"
+
+
+def _verificar_salud(ee_mod: Any | None) -> bool:
+    url_salud = _url_interfaz(ee_mod) + "/salud"
     httpx_mod = _cargar_modulo_opcional("httpx")
     if httpx_mod is not None:
         try:
@@ -209,6 +247,9 @@ def zona_automatica(ee_mod: Any | None) -> str:
     pasan, fallan = pruebas()
     hechas, conservadas = iteraciones()
     ahora = datetime.datetime.now(datetime.timezone.utc)
+    modelo = modelo_activo(ee_mod)
+    detalle = DETALLE_MODELO.get(modelo, "no se pudo consultar")
+    filas_componentes = COMPONENTES + [("Modelo", modelo, detalle)]
 
     lineas = [
         "## Ejecución",
@@ -225,7 +266,7 @@ def zona_automatica(ee_mod: Any | None) -> str:
         "| Componente | Modo | Detalle |",
         "| --- | --- | --- |",
     ]
-    lineas += [f"| {c} | {m} | {d} |" for c, m, d in COMPONENTES]
+    lineas += [f"| {c} | {m} | {d} |" for c, m, d in filas_componentes]
     lineas += [
         "",
         "## Resultados",

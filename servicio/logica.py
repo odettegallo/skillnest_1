@@ -12,7 +12,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
-from servicio import cadena
+from servicio import cadena, respaldo
 from servicio.contratos import ContratoIncumplido
 from servicio.esquemas import (
     DecisionHumana,
@@ -201,7 +201,7 @@ def _recuperar_politicas_y_sintesis(
     solicitud: SolicitudEvaluacion,
     antecedentes_limpios: str,
 ) -> tuple[list[str], str]:
-    """Delega en servicio.cadena validando contratos y usando vectorstore si está activo."""
+    """Delega en servicio.cadena usando el modelo elegido por respaldo.elegir_modelo()."""
     politicas_base = [
         "Politica_Riesgo_CredIA_v1.md#Ratios-y-Semaforos",
         "Politica_Riesgo_CredIA_v1.md#Revision-Humana-Amarillo",
@@ -211,8 +211,9 @@ def _recuperar_politicas_y_sintesis(
         f"antecedentes: {antecedentes_limpios}"
     )
 
-    # 1. Ejecuta la cadena modular con validación de contratos en frontera
-    sintesis_cadena, fuentes_cadena = cadena.ejecutar(resumen_caso)
+    # 1. Elige el modelo según configuración/respaldo y ejecuta la cadena
+    modelo_elegido = respaldo.elegir_modelo()
+    sintesis_cadena, fuentes_cadena = cadena.ejecutar(resumen_caso, modelo=modelo_elegido)
     politicas_finales = list(dict.fromkeys(fuentes_cadena + politicas_base))
 
     # 2. Si hay clave y vectorstore real, enriquece con recuperación RAG

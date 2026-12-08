@@ -5,8 +5,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Fecha (UTC) | 2026-12-08 00:21:13 |
-| Commit del código | 94770ac (con cambios sin confirmar) |
+| Fecha (UTC) | 2026-12-08 02:16:21 |
+| Commit del código | aa29a17 (con cambios sin confirmar) |
 | Python | 3.14.0 |
 | Imágenes | credia/api:0.3 (healthy), credia/interfaz:0.1 (healthy) |
 
@@ -17,13 +17,13 @@
 | Interfaz web | real | contenedor interfaz (puerto 8080, consume API_URL) |
 | API CredIA | real | contenedor api (FastAPI, puerto 8000) |
 | Motor de reglas y ratios | simulado | cálculo determinista en memoria (servicio/logica.py) |
-| Modelo generativo | simulado | evaluación simulada sin dependencia de red externa ni clave |
 | Datos de evaluación | simulado | casos y finanzas en memoria (escenarios.py / logica.py) |
+| Modelo | desconocido | no se pudo consultar |
 
 ## Resultados
 
 - Escenarios: 13 de 13 cumplidos (por la interfaz).
-- Pruebas automáticas: 71 pasan, 0 fallan.
+- Pruebas automáticas: 87 pasan, 0 fallan.
 - Ajustes: 3 iteraciones, 2 conservadas (ver docs/bitacora_ajustes.md).
 
 | Escenario | Categoría | Resultado |

@@ -66,6 +66,8 @@ def construir_prompt(consulta: str, fragmentos: list[dict[str, str]]) -> str:
 class ModeloSimulado:
     """Doble de respuesta fija sin red ni clave API."""
 
+    nombre = "simulado"
+
     def generar(self, prompt: str) -> str:
         _, _, resto = prompt.partition("Contexto:\n")
         contexto, _, _ = resto.partition("\nConsulta:")
