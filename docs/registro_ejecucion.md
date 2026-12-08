@@ -5,8 +5,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Fecha (UTC) | 2026-12-08 02:33:45 |
-| Commit del código | 730184c (con cambios sin confirmar) |
+| Fecha (UTC) | 2026-12-08 19:08:52 |
+| Commit del código | 28c2d7a (con cambios sin confirmar) |
 | Python | 3.14.0 |
 | Imágenes | credia/api:0.3 (healthy), credia/interfaz:0.1 (healthy) |
 
