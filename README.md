@@ -30,7 +30,9 @@ plantilla-repositorio-base/
 │   ├── ficha_diseño_funcional.md
 │   ├── limites_autonomía_agent.md
 │   ├── limites_métrica.md
+│   ├── registro_ejecucion.md           # Registro verificado de ejecución completa (zona automática y manual)
 │   ├── registro_pruebas.md
+│   ├── respaldos.md                    # Documentación de componentes de respaldo y condiciones de retiro
 │   ├── revision_alcance.md
 │   ├── REVISION_MANUAL.md
 │   ├── validación_revisión_trazas.png
@@ -69,7 +71,8 @@ plantilla-repositorio-base/
 │   ├── contratos.py                    # Guardias de contrato entre componentes (ContratoIncumplido, Fragmento, exigir)
 │   ├── esquemas.py                     # Contratos Pydantic (entradas, salidas, memo y decisión humana)
 │   ├── logica.py                       # Ratios, semáforos, políticas, anti-inyección y revisión humana
-│   └── main.py                         # Endpoints FastAPI (/salud, /evaluaciones, /evaluaciones/{id}/revision)
+│   ├── main.py                         # Endpoints FastAPI (/salud, /evaluaciones, /evaluaciones/{id}/revision)
+│   └── respaldo.py                     # Selección controlada de modelo (real, simulado o respaldo)
 │
 ├── src/
 │   ├── agents/
@@ -157,15 +160,21 @@ plantilla-repositorio-base/
 ├── Dockerfile                          # Imagen Docker optimizada con usuario sin privilegios y HEALTHCHECK
 ├── ejecutar_escenarios.py              # Ejecutor E2E contra interfaz y API (soporta --dos-veces)
 ├── escenarios.py                       # 13 escenarios E2E (E-01..E-13) en 7 categorías (incluye fuera de alcance, error esperado y control)
+├── LICENSE
+├── original_requirements.txt
 ├── pyproject.toml
 ├── pytest.ini
+├── registrar_ejecucion.py              # Generador de docs/registro_ejecucion.md con evidencia de corrida
 ├── registrar_pruebas.py                # Ejecución y registro de evidencia de los 14 casos de prueba
 ├── requirements.txt                    # Dependencias de producción del servicio
 ├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx)
+├── verificar_defectos.py
 ├── verificar_dockerfile.py
 ├── verificar_ejecucion.py              # Comprobaciones EJE-1..EJE-5 de ejecución E2E, repetibilidad y coherencia con bitácora
 ├── verificar_entrega.py                # Comprobaciones ENT-1..ENT-7 (composición, README, puertos, verificación cruzada y secretos)
 ├── verificar_imagen.py
+├── verificar_parciales.py
+├── verificar_registro.py               # Comprobaciones REG-1..REG-6 sobre docs/registro_ejecucion.md y vigencia del commit
 ├── verificar_servicio.py
 ├── verificar_stack.py                  # Comprobaciones STK-1..STK-7 del stack Docker Compose
 └── README.md
@@ -462,6 +471,47 @@ PASA  EJE-5 repetible y coherente con la bitácora -> dos corridas iguales; 13 d
 
 ---
 
+## 📋 Registro de Evidencia de Ejecución Completa
+
+Para consolidar en un único documento reproducible el estado del código, las imágenes activas, las piezas reales o de respaldo y las observaciones cualitativas de la corrida, el proyecto incorpora:
+
+* **`registrar_ejecucion.py`:** consulta la salud del stack, ejecuta los 13 escenarios E2E y la suite de pruebas (`pytest`), verifica el commit actual en Git y actualiza la zona automática (`<!-- AUTO:INICIO -->` a `<!-- AUTO:FIN -->`) de `docs/registro_ejecucion.md` sin sobrescribir las secciones manuales.
+* **`docs/registro_ejecucion.md`:** reúne la evidencia automática (fecha UTC, hash del commit limpio, versión de Python, imágenes `healthy`, modo de cada componente y resultados) junto con las tres secciones manuales (*Qué se observó*, *Qué no se probó* y *Siguiente paso*).
+* **`docs/respaldos.md`:** documenta el control mediante `MODELO` y `PERMITIR_RESPALDO` (`servicio/respaldo.py`), su reflejo en `GET /salud` y los criterios para pasar al cliente real.
+* **`verificar_registro.py`:** audita seis reglas (`REG-1` a `REG-6`) sobre el documento: estructura y marcas, completitud de secciones manuales, vigencia del commit sin cambios posteriores fuera de `docs/`, coherencia numérica con `escenarios.py`, declaración explícita de respaldos y ausencia de secretos o `.env` versionado.
+
+### Comandos para generar y verificar el registro
+
+Con el código confirmado en Git y el stack activo (`docker compose up -d --wait`):
+
+```bash
+# 1. Verificar que la ejecución E2E pase 5 de 5
+python verificar_ejecucion.py
+
+# 2. Generar la zona automática en docs/registro_ejecucion.md
+python registrar_ejecucion.py
+
+# 3. Completar las secciones manuales, confirmar docs/ en Git y verificar (REG-1..REG-6)
+git add docs/registro_ejecucion.md
+git commit -m "Registra evidencia de ejecucion completa"
+python verificar_registro.py
+```
+
+### Resultado obtenido (`verificar_registro.py`)
+
+```text
+PASA  REG-1 estructura del registro -> zona automática y tres secciones manuales
+PASA  REG-2 secciones manuales escritas -> las tres secciones están escritas
+PASA  REG-3 commit vigente -> 2294f61 sigue siendo el código actual
+PASA  REG-4 cifras coherentes con la tabla -> 13 de 13; 87 pruebas pasan
+PASA  REG-5 respaldos declarados -> no se usó ningún respaldo
+PASA  REG-6 sin secretos -> ningún valor con forma de secreto
+
+6 de 6 comprobaciones cumplidas
+```
+
+---
+
 ## Requisitos
 
 * Docker y Docker Compose instalados. Comprueba con `docker compose version`.
@@ -506,6 +556,7 @@ Ambos servicios deben mostrar `(healthy)`. Además, `http://127.0.0.1:8000/salud
 | Los 14 casos pasan contra la API | `python cliente_externo.py` | `PASA` en `V-01` a `V-04` e `I-01` a `I-10` |
 | Los 13 escenarios E2E son repetibles | `python ejecutar_escenarios.py --dos-veces` | 13 de 13 escenarios cumplidos en ambas corridas |
 | La ejecución E2E y la bitácora son coherentes | `python verificar_ejecucion.py` | 5 de 5 comprobaciones cumplidas |
+| El registro de ejecución es íntegro y vigente | `python verificar_registro.py` | 6 de 6 comprobaciones cumplidas |
 | El stack levanta, pasa los casos y se apaga | `python verificar_stack.py` | 7 de 7 comprobaciones cumplidas |
 | La entrega está completa | `python verificar_entrega.py` | 7 de 7 comprobaciones cumplidas |
 
@@ -767,6 +818,8 @@ La carpeta `docs/` contiene:
 
 * `docs/ficha_diseño_funcional.md` y `docs/revision_alcance.md` para CredIA.
 * `docs/bitacora_ajustes.md` con el registro de iteraciones de ajuste E2E.
+* `docs/registro_ejecucion.md` con la evidencia verificada de ejecución completa.
+* `docs/respaldos.md` con la especificación de piezas incompletas, variables de control y condiciones de retiro.
 * Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
 * Decisiones técnicas (`docs/elección_arquitectura.md`, `docs/decision_personalizacion.md`).
 * Revisiones manuales (`docs/REVISION_MANUAL.md`).
