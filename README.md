@@ -30,6 +30,7 @@ plantilla-repositorio-base/
 │   ├── ficha_diseño_funcional.md
 │   ├── limites_autonomía_agent.md
 │   ├── limites_métrica.md
+│   ├── matriz_modelo.md                # Registro generado de la matriz de pruebas (MP-01..MP-09)
 │   ├── registro_ejecucion.md           # Registro verificado de ejecución completa (zona automática y manual)
 │   ├── registro_pruebas.md
 │   ├── respaldos.md                    # Documentación de componentes de respaldo y condiciones de retiro
@@ -159,8 +160,11 @@ plantilla-repositorio-base/
 ├── diagnostico.py                      # Diagnóstico paso a paso de la cadena modular sin Docker
 ├── Dockerfile                          # Imagen Docker optimizada con usuario sin privilegios y HEALTHCHECK
 ├── ejecutar_escenarios.py              # Ejecutor E2E contra interfaz y API (soporta --dos-veces)
+├── ejecutar_matriz.py                  # Ejecutor de la matriz de pruebas, en memoria o por red (--url)
 ├── escenarios.py                       # 13 escenarios E2E (E-01..E-13) en 7 categorías (incluye fuera de alcance, error esperado y control)
 ├── LICENSE
+├── matriz_modelo.py                    # Matriz de 9 escenarios (MP-01..MP-09): válidos, inválidos y de borde
+├── mirar.py                            # Inspección puntual de un endpoint en memoria
 ├── original_requirements.txt
 ├── pyproject.toml
 ├── pytest.ini
@@ -512,6 +516,38 @@ PASA  REG-6 sin secretos -> ningún valor con forma de secreto
 
 ---
 
+## 🧪 Matriz de Pruebas, Inspección Puntual y Limitaciones Conocidas
+
+Además de los 14 casos HTTP (`casos.py` / `registrar_pruebas.py`) y los 13 escenarios E2E (`escenarios.py` / `ejecutar_escenarios.py`), el proyecto incorpora una matriz de pruebas con huella SHA-256 y un visor rápido en memoria:
+
+* **`matriz_modelo.py`:** define 9 escenarios (`MP-01` a `MP-09`) de tipos `valido`, `invalido` y `borde` adaptados al esquema real de CredIA (`SOLICITUD_VALIDA`, `SOLICITUD_RIESGO_ALTO`, `REVISION_VALIDA`, límites de longitud en `antecedentes`, tildes descompuestas y declaración de `hallazgo` con `clasificacion` y `decision`).
+* **`ejecutar_matriz.py`:** ejecuta la matriz en memoria (`TestClient` sobre `servicio.main:app`) o por red (`--url`), calcula la huella SHA-256 de la matriz y, con `--escribir`, genera el registro en `docs/matriz_modelo.md`.
+* **`mirar.py`:** envía una petición HTTP en memoria, sin levantar servidor ni usar la red, y muestra el código de estado y la respuesta JSON formateada.
+
+### Comandos de uso
+
+```bash
+# Ejecutar la matriz en memoria (sin levantar servidor ni red)
+python ejecutar_matriz.py --matriz matriz_modelo
+
+# Generar el registro en Markdown en docs/matriz_modelo.md
+python ejecutar_matriz.py --matriz matriz_modelo --escribir
+
+# Ejecutar la matriz contra un servicio en marcha por red
+python ejecutar_matriz.py --matriz matriz_modelo --url http://127.0.0.1:8000
+
+# Inspeccionar un endpoint en memoria
+python mirar.py GET /salud
+```
+
+### Limitaciones conocidas
+
+* **Ambigüedad semántica no soportada (`MP-09`):** en la ejecución en memoria de la matriz se cumplen **8 de 9 escenarios**. `MP-09` permanece en `FALLA` (`-> falta 'sin_ambiguedad_no_soportada'`) y está clasificado como `limitacion` declarada (no se modifica la lógica en esta iteración). Se conserva en la matriz sin alterar el resultado.
+* **Alertas `AMARILLO` con revisión humana:** las evaluaciones con indicadores en `AMARILLO` quedan en `revision_humana_pendiente` y requieren una decisión humana antes de confirmar la aprobación.
+* **Entorno simulado en pruebas locales:** las corridas en memoria y con `modelo_activo: "simulado"` en `GET /salud` validan contratos, reglas y flujos sobre datos simulados.
+
+---
+
 ## Requisitos
 
 * Docker y Docker Compose instalados. Comprueba con `docker compose version`.
@@ -820,6 +856,7 @@ La carpeta `docs/` contiene:
 * `docs/bitacora_ajustes.md` con el registro de iteraciones de ajuste E2E.
 * `docs/registro_ejecucion.md` con la evidencia verificada de ejecución completa.
 * `docs/respaldos.md` con la especificación de piezas incompletas, variables de control y condiciones de retiro.
+* `docs/matriz_modelo.md` con el registro de la matriz de pruebas (`MP-01` a `MP-09`).
 * Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
 * Decisiones técnicas (`docs/elección_arquitectura.md`, `docs/decision_personalizacion.md`).
 * Revisiones manuales (`docs/REVISION_MANUAL.md`).
