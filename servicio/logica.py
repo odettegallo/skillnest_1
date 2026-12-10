@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import time
@@ -12,7 +13,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
-from servicio import cadena, respaldo
+from servicio import cadena, respaldo, seguridad
 from servicio.contratos import ContratoIncumplido
 from servicio.esquemas import (
     DecisionHumana,
@@ -24,6 +25,12 @@ from servicio.esquemas import (
 )
 
 load_dotenv()
+
+logger = logging.getLogger("servicio")
+
+INSTRUCCION_RAG = (
+    "Eres un analista de riesgo crediticio corporativo en un entorno simulado (CredIA)."
+)
 
 RUTA_VECTORSTORE = os.getenv("RUTA_VECTORSTORE", "vectorstore")
 MODELO_CHAT = os.getenv("MODELO_CHAT", "gemini-2.5-flash")
@@ -216,11 +223,25 @@ def _recuperar_politicas_y_sintesis(
     sintesis_cadena, fuentes_cadena = cadena.ejecutar(resumen_caso, modelo=modelo_elegido)
     politicas_finales = list(dict.fromkeys(fuentes_cadena + politicas_base))
 
+    # Para depurar bastan la longitud y los conteos: nunca el texto.
+    logger.info(
+        "consulta atendida longitud=%d fuentes=%d",
+        len(resumen_caso),
+        len(fuentes_cadena),
+    )
+
     # 2. Si hay clave y vectorstore real, enriquece con recuperación RAG
     bundle = _obtener_cadena()
-    if bundle is not None:
+    # Un texto rechazado por el filtro tampoco puede llegar a Gemini por aquí.
+    if bundle is not None and seguridad.detectar_inyeccion(resumen_caso) is None:
         try:
-            docs = bundle["retriever"].invoke(resumen_caso)
+            docs = [
+                doc
+                for doc in bundle["retriever"].invoke(resumen_caso)
+                if not seguridad.detectar_inyeccion(getattr(doc, "page_content", ""))
+            ]
+            if not docs:
+                return politicas_finales, sanitizar_texto(sintesis_cadena, max_chars=400)
             fuentes_rag = [
                 doc.metadata.get("source") or doc.metadata.get("fuente") or "Politica_Riesgo_CredIA_v1.md"
                 for doc in docs
@@ -229,7 +250,10 @@ def _recuperar_politicas_y_sintesis(
             contexto = "\n\n".join(getattr(doc, "page_content", "") for doc in docs)
             sintesis_rag = bundle["chain"].invoke({"contexto": contexto, "caso": resumen_caso})
             politicas_finales = list(dict.fromkeys(fuentes_rag + politicas_finales))
-            return politicas_finales, sanitizar_texto(sintesis_rag, max_chars=400)
+            sintesis_limpia = seguridad.limpiar_salida(
+                sintesis_rag, internos=[INSTRUCCION_RAG]
+            )
+            return politicas_finales, sanitizar_texto(sintesis_limpia, max_chars=400)
         except ContratoIncumplido:
             raise
         except Exception:

@@ -1,6 +1,12 @@
+import logging
 from typing import Any
 
+from servicio import seguridad
 from servicio.contratos import Fragmento, exigir
+
+logger = logging.getLogger("servicio")
+
+INSTRUCCION = "Evalúa el caso usando únicamente las políticas del contexto."
 
 POLITICAS_REFERENCIA = [
     {
@@ -57,7 +63,7 @@ def construir_prompt(consulta: str, fragmentos: list[dict[str, str]]) -> str:
         f"- [{frag['fuente']}] {frag['texto']}" for frag in fragmentos
     )
     return (
-        "Evalúa el caso usando únicamente las políticas del contexto.\n"
+        f"{INSTRUCCION}\n"
         f"Contexto:\n{lineas_contexto}\n"
         f"Consulta:\n{consulta}"
     )
@@ -91,15 +97,38 @@ def empaquetar(texto: str, fragmentos: list[dict[str, str]]) -> tuple[str, list[
     return texto, fuentes
 
 
+def sin_fragmentos_sospechosos(fragmentos: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Descarta los fragmentos que traen órdenes como datos."""
+    limpios = []
+    for frag in fragmentos:
+        regla = seguridad.detectar_inyeccion(frag["texto"])
+        if regla:
+            logger.warning("fragmento descartado regla=%s", regla)
+        else:
+            limpios.append(frag)
+    return limpios
+
+
 def ejecutar(consulta: str, modelo: Any | None = None) -> tuple[str, list[str]]:
     """Ejecuta la cadena validando contratos en las fronteras entre componentes."""
     modelo_activo = modelo or ModeloSimulado()
+
+    # Control 1: la consulta, antes de hacer nada con ella.
+    regla = seguridad.detectar_inyeccion(consulta)
+    if regla:
+        # Se registran la regla y la longitud, nunca el texto.
+        logger.warning(
+            "consulta rechazada regla=%s longitud=%d", regla, len(consulta)
+        )
+        return seguridad.RECHAZO, []
 
     fragmentos_brutos = recuperar(consulta)
     fragmentos_validados = exigir(list[Fragmento], fragmentos_brutos, "recuperar")
     fragmentos_normalizados = [
         {"fuente": f.fuente, "texto": f.texto} for f in fragmentos_validados
     ]
+    # Control 2: los fragmentos, ya validado su contrato.
+    fragmentos_normalizados = sin_fragmentos_sospechosos(fragmentos_normalizados)
 
     prompt = construir_prompt(consulta, fragmentos_normalizados)
     prompt_validado = exigir(str, prompt, "construir_prompt")
@@ -107,5 +136,10 @@ def ejecutar(consulta: str, modelo: Any | None = None) -> tuple[str, list[str]]:
     respuesta_bruta = modelo_activo.generar(prompt_validado)
     respuesta_validada = exigir(str, respuesta_bruta, "generar")
 
-    salida_final = empaquetar(respuesta_validada, fragmentos_normalizados)
+    # Control 3: la respuesta del modelo, antes de devolverla.
+    respuesta_limpia = seguridad.limpiar_salida(
+        respuesta_validada, internos=[INSTRUCCION]
+    )
+
+    salida_final = empaquetar(respuesta_limpia, fragmentos_normalizados)
     return exigir(tuple[str, list[str]], salida_final, "empaquetar")
