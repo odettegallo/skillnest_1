@@ -181,14 +181,12 @@ plantilla-repositorio-base/
 ├── pyproject.toml
 ├── pytest.ini
 ├── registrar_alucinaciones.py          # Evalúa sondas de alucinación y genera docs/registro_alucinaciones.md
-├── registrar_ejecucion.py              # Generador de docs/registro_ejecucion.md con evidencia de corrida
 ├── registrar_pruebas.py                # Ejecución y registro de evidencia de los 14 casos de prueba
 ├── requirements.txt                    # Dependencias de producción del servicio
 ├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx)
 ├── riesgos.py                          # Definición de riesgos (R-01..R-09) y generación de docs/matriz_riesgos.md
 ├── verificar_defectos.py
 ├── verificar_dockerfile.py
-├── verificar_ejecucion.py              # Comprobaciones EJE-1..EJE-5 de ejecución E2E, repetibilidad y coherencia con bitácora
 ├── verificar_entrega.py                # Comprobaciones ENT-1..ENT-7 (composición, README, puertos, verificación cruzada y secretos)
 ├── verificar_imagen.py
 ├── verificar_parciales.py
@@ -236,7 +234,7 @@ Las dependencias están separadas entre producción (`requirements.txt`) y desar
 # Dependencias del servicio en producción
 pip install -r requirements.txt
 
-# Opcional: dependencias de desarrollo y pruebas (incluye pytest y httpx)
+# Dependencias de desarrollo y pruebas (incluye pytest y httpx)
 pip install -r requirements-dev.txt
 
 pip install -e .
@@ -261,7 +259,7 @@ cp .env.example .env
 Abre el archivo `.env` y agrega tu clave real de Google Gemini:
 
 ```env
-GEMINI_API_KEY=tu_clave_de_api_aqui
+GEMINI_API_KEY=tu_clave
 ```
 
 ### 5. Ejecutar servicio CredIA y comprobaciones locales
@@ -386,8 +384,8 @@ docker rm -f credia
 
 | Servicio | Imagen | Puerto | Descripción |
 | --- | --- | --- | --- |
-| `api` | `credia/api:0.3` | `8000` | Servicio CredIA (FastAPI), construido desde la raíz del repositorio. |
-| `interfaz` | `credia/interfaz:0.1` | `8080` | Interfaz web construida desde `./interfaz`; consume la API mediante `API_URL=http://api:8000`. |
+| `api` | credia/api:0.3 | `8000` | Servicio CredIA (FastAPI), construido desde la raíz del repositorio. |
+| `interfaz` | credia/interfaz:0.1 | `8080` | Interfaz web construida desde `interfaz/`; consume la API mediante API_URL (http://api:8000). |
 
 La interfaz declara `depends_on` con `condition: service_healthy`, por lo que solo arranca cuando la API está `healthy`. Ambos servicios definen un `HEALTHCHECK` en su `Dockerfile` (la interfaz consulta `GET /salud`), así `--wait` espera a que estén realmente listos. Los dos contenedores corren con el usuario sin privilegios `app` (UID `10001`).
 
@@ -462,7 +460,6 @@ Para validar el comportamiento de la solución completa (interfaz y API) frente 
 * **`escenarios.py`:** define 13 escenarios (`E-01` a `E-13`) distribuidos en 7 categorías (`frecuente`, `variante`, `compuesta`, `fuera de alcance`, `sin mezcla`, `error esperado` y `control`), incluyendo la validación del límite máximo de 1000 caracteres en `antecedentes` (`E-12` con 1001 caracteres → HTTP `422`).
 * **`ejecutar_escenarios.py`:** ejecuta la batería de escenarios contra la interfaz y la API, mostrando tiempos de respuesta, estado HTTP y motivos de fallo. Con `--dos-veces` verifica que dos corridas consecutivas produzcan firmas idénticas.
 * **`docs/bitacora_ajustes.md`:** registra de forma trazable cada iteración de ajuste (`Iteración`, `Qué falló`, `Palanca`, `Cambio`, `Antes`, `Después`, `Decisión` en `conservar` o `descartar`).
-* **`verificar_ejecucion.py`:** audita automáticamente el conjunto de escenarios, el formato de la bitácora, la salud de los servicios, el cumplimiento de los 13 escenarios y la coherencia con la última iteración conservada.
 
 ### Comandos de ejecución E2E
 
@@ -472,20 +469,6 @@ Con el stack levantado (`docker compose up -d --build --wait`):
 # Ejecutar los 13 escenarios y verificar repetibilidad en dos corridas
 python ejecutar_escenarios.py --dos-veces
 
-# Ejecutar el verificador de ejecución E2E y bitácora (EJE-1..EJE-5)
-python verificar_ejecucion.py
-```
-
-### Resultado obtenido (`verificar_ejecucion.py`)
-
-```text
-PASA  EJE-1 escenarios completos -> 13 escenarios en 7 categorias
-PASA  EJE-2 bitácora de ajustes -> 3 iteraciones, 2 con mejora conservada
-PASA  EJE-3 la solución responde -> la interfaz y la API responden en /salud
-PASA  EJE-4 los escenarios se cumplen -> 13 de 13 escenarios cumplidos
-PASA  EJE-5 repetible y coherente con la bitácora -> dos corridas iguales; 13 de 13 como en la bitácora
-
-5 de 5 comprobaciones cumplidas
 ```
 
 ---
@@ -494,25 +477,14 @@ PASA  EJE-5 repetible y coherente con la bitácora -> dos corridas iguales; 13 d
 
 Para consolidar en un único documento reproducible el estado del código, las imágenes activas, las piezas reales o de respaldo y las observaciones cualitativas de la corrida, el proyecto incorpora:
 
-* **`registrar_ejecucion.py`:** consulta la salud del stack, ejecuta los 13 escenarios E2E y la suite de pruebas (`pytest`), verifica el commit actual en Git y actualiza la zona automática (`<!-- AUTO:INICIO -->` a `<!-- AUTO:FIN -->`) de `docs/registro_ejecucion.md` sin sobrescribir las secciones manuales.
 * **`docs/registro_ejecucion.md`:** reúne la evidencia automática (fecha UTC, hash del commit limpio, versión de Python, imágenes `healthy`, modo de cada componente y resultados) junto con las tres secciones manuales (*Qué se observó*, *Qué no se probó* y *Siguiente paso*).
 * **`docs/respaldos.md`:** documenta el control mediante `MODELO` y `PERMITIR_RESPALDO` (`servicio/respaldo.py`), su reflejo en `GET /salud` y los criterios para pasar al cliente real.
 * **`verificar_registro.py`:** audita seis reglas (`REG-1` a `REG-6`) sobre el documento: estructura y marcas, completitud de secciones manuales, vigencia del commit sin cambios posteriores fuera de `docs/`, coherencia numérica con `escenarios.py`, declaración explícita de respaldos y ausencia de secretos o `.env` versionado.
 
-### Comandos para generar y verificar el registro
-
-Con el código confirmado en Git y el stack activo (`docker compose up -d --wait`):
+### Comandos para verificar el registro
 
 ```bash
-# 1. Verificar que la ejecución E2E pase 5 de 5
-python verificar_ejecucion.py
-
-# 2. Generar la zona automática en docs/registro_ejecucion.md
-python registrar_ejecucion.py
-
-# 3. Completar las secciones manuales, confirmar docs/ en Git y verificar (REG-1..REG-6)
-git add docs/registro_ejecucion.md
-git commit -m "Registra evidencia de ejecucion completa"
+# Verificar el registro (REG-1..REG-6)
 python verificar_registro.py
 ```
 
@@ -598,14 +570,16 @@ python contar_friccion.py --readme README.md
 
 * Docker y Docker Compose instalados. Comprueba con `docker compose version`.
 * Puertos `8000` (API) y `8080` (interfaz) libres en tu equipo.
-* Opcional, para ejecutar los verificadores locales: Python 3.10 o superior y un entorno virtual con las dependencias de `requirements.txt` y `requirements-dev.txt` (ver la guía de instalación local).
+* Opcional, para ejecutar los verificadores locales y la prueba en frío: Python 3.11 o superior y un entorno virtual con las dependencias de `requirements.txt` y `requirements-dev.txt` (ver la guía de instalación local).
 
 ## Configuración
 
 1. Copia el archivo de ejemplo: `cp .env.example .env` (en Windows PowerShell: `Copy-Item .env.example .env`).
 2. Completa los valores en `.env`. El archivo `.env` está ignorado por Git y no se incluye en las imágenes Docker.
-   * `GEMINI_API_KEY` (secreto): clave de la API de Google Gemini. Puede quedar vacía; el servicio arranca y `/salud` indica el estado del modelo o la clave.
+   * `GEMINI_API_KEY` (secreto): clave de la API de Google Gemini. Puede quedar vacía; el servicio arranca en modo simulado si se permite respaldo.
    * `ENTORNO` (configuración): `desarrollo` o `produccion`. Por defecto es `desarrollo`.
+   * `MODELO` (configuración): selecciona el modo de ejecución (`simulado` por omisión, o `real` para usar Gemini).
+   * `PERMITIR_RESPALDO` (configuración): `1` para permitir respaldo controlado si el modelo real no está disponible, `0` para fallar de forma explícita.
 
 ## Cómo arrancar
 
@@ -615,7 +589,7 @@ Ejecuta desde la raíz del repositorio:
 docker compose up -d --build --wait
 ```
 
-Construye `credia/api:0.3` y `credia/interfaz:0.1` y espera a que estén `healthy`. La interfaz solo arranca cuando la API está sana. La API queda en `http://127.0.0.1:8000/docs` y la interfaz en `http://127.0.0.1:8080`.
+Construye las imágenes de `api` y `interfaz` y espera a que estén `healthy`. La interfaz solo arranca cuando la API está sana. La API queda en `http://127.0.0.1:8000/docs` y la interfaz en `http://127.0.0.1:8080`.
 
 > Si antes levantaste el contenedor suelto `credia` (sección de Despliegue con Docker), deténlo con `docker rm -f credia`: usa el mismo puerto `8000`.
 
@@ -637,7 +611,6 @@ Ambos servicios deben mostrar `(healthy)`. Además, `http://127.0.0.1:8000/salud
 | No hay secretos en el repositorio ni en la imagen | `python buscar_secretos.py credia/api:0.3` | 5 de 5 comprobaciones cumplidas |
 | Los 14 casos pasan contra la API | `python cliente_externo.py` | `PASA` en `V-01` a `V-04` e `I-01` a `I-10` |
 | Los 13 escenarios E2E son repetibles | `python ejecutar_escenarios.py --dos-veces` | 13 de 13 escenarios cumplidos en ambas corridas |
-| La ejecución E2E y la bitácora son coherentes | `python verificar_ejecucion.py` | 5 de 5 comprobaciones cumplidas |
 | El registro de ejecución es íntegro y vigente | `python verificar_registro.py` | 6 de 6 comprobaciones cumplidas |
 | La matriz de riesgos y sus pruebas pasan | `python verificar_riesgos.py` | 4 de 4 comprobaciones cumplidas |
 | El stack levanta, pasa los casos y se apaga | `python verificar_stack.py` | 7 de 7 comprobaciones cumplidas |
@@ -662,7 +635,7 @@ Elimina los contenedores y la red del proyecto. Si usaste el contenedor suelto `
 | `docker compose up --wait` termina con error o un servicio queda `unhealthy` | La API no arrancó bien; la interfaz espera a que la API esté sana | Revisa `docker compose ps` y `docker compose logs api`, corrige y repite. |
 | `/salud` no muestra el modelo como configurado | `GEMINI_API_KEY` vacía o ausente en `.env` | Completa `.env` y ejecuta `docker compose up -d --build --wait`. |
 | La interfaz responde `api_no_disponible` | La interfaz no puede contactar a la API | Comprueba que la API esté `healthy` con `docker compose ps`. |
-| `buscar_secretos.py` no encuentra la imagen `credia/api:0.3` | La imagen aún no se construyó | Ejecuta primero `docker compose up -d --build --wait`. |
+| `buscar_secretos.py` no encuentra la imagen credia/api:0.3 | La imagen aún no se construyó | Ejecuta primero `docker compose up -d --build --wait`. |
 
 ## Verificación cruzada
 
@@ -705,12 +678,12 @@ Todas son variables estándar de la imagen base `python:3.11-slim` o configurada
 
 La función `es_inocuo()` descarta los falsos positivos en `SEC-1`, `SEC-4` y `SEC-5`:
 
-* Valores que empiezan con `tu_` (marcadores de posición como `tu_clave_de_api_aqui`).
+* Valores que empiezan con `tu_` (marcadores de posición como `tu_clave`).
 * Variables públicas de la imagen base listadas en `NOMBRES_PUBLICOS` (`GPG_KEY`, la huella pública con la que se verifica la descarga de Python).
 
-Una clave real (por ejemplo `AIza...` o `MI_TOKEN=tu_abcdef123456789`) sigue siendo detectada.
+Una clave real (por ejemplo `AIza...`) sigue siendo detectada.
 
-> **Nota:** el marcador `tu_clave_de_api_aqui` se conserva intencionadamente en `.env.example` y en este `README.md`, porque documenta dónde va la clave real. La clave verdadera vive únicamente en el archivo `.env`, que está en `.gitignore` y `.dockerignore`, y nunca se copia a la imagen.
+> **Nota:** el marcador `tu_clave` se conserva intencionadamente en `.env.example` y en este `README.md`, porque documenta dónde va la clave real. La clave verdadera vive únicamente en el archivo `.env`, que está en `.gitignore` y `.dockerignore`, y nunca se copia a la imagen.
 
 ### Resultado
 
@@ -761,7 +734,7 @@ Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
 * **`servicio/logica.py`:** cálculo de ratios financieros (`liquidez_corriente`, `endeudamiento_p_pat`, `deuda_financiera_ebitda`, `dscr`), asignación de semáforos (`VERDE`, `AMARILLO`, `ROJO`), citación de políticas, sanitización de *prompt injection*, pausa en `revision_humana_pendiente` con resolución humana y trazabilidad JSONL en `reports/`.
 * **`servicio/main.py`:** endpoints REST `/salud`, `POST /evaluaciones` y `POST /evaluaciones/{solicitud_id}/revision` con documentación automática en `/docs` y `/openapi.json`.
 * **`Dockerfile` y `.dockerignore`:** empaquetado aislado con `python:3.11-slim`, usuario no privilegiado `app` (UID `10001`), `HEALTHCHECK` y separación de dependencias (`requirements.txt` / `requirements-dev.txt`).
-* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `tests/test_api.py`, `cliente_externo.py` (14/14 casos aprobados contra el contenedor), además de la ejecución verificada E2E (`escenarios.py`, `ejecutar_escenarios.py`, `verificar_ejecucion.py` y `docs/bitacora_ajustes.md` con 13/13 escenarios cumplidos).
+* **Verificación automatizada:** `verificar_servicio.py`, `casos.py`, `registrar_pruebas.py`, `tests/test_api.py`, `cliente_externo.py` (14/14 casos aprobados contra el contenedor), además de la ejecución verificada E2E (`escenarios.py`, `ejecutar_escenarios.py` y `docs/bitacora_ajustes.md` con 13/13 escenarios cumplidos).
 
 ### ✅ Resiliencia, Fallback y Control de Excepciones
 
@@ -771,7 +744,7 @@ Telemetría, Logs JSONL (observability.py / reports/) y Auditoría
 ### ✅ Pipeline RAG, Recuperación y Trazabilidad de Citas
 
 * Fragmentación de documentos con `RecursiveCharacterTextSplitter`.
-* Generación de embeddings usando `models/gemini-embedding-001` y persistencia vectorial en `vectorstore/`.
+* Generación de embeddings usando `gemini-embedding-001` y persistencia vectorial en `vectorstore/`.
 * Recuperación semántica con ChromaDB, citación explícita de fuentes (`[1]`, `[2]`, etc.) y análisis de costes/tiempos en `src/pipelines/costs_rag.py`.
 
 ### ✅ Agentes Autónomos y Supervisión
@@ -789,7 +762,7 @@ Incluye validación estructurada de respuestas JSON y métricas de precisión, c
 ### ✅ Versionado de Prompts, Supervisión Humana y Matriz de Riesgos
 
 * Huella SHA-256 corta, historial de versiones y comparación palabra a palabra con `difflib.unified_diff` en `src/core/prompt_registry.py`.
-* Flujo de supervisión con `StateGraph`, `interrupt()`, `get_state()`, `Command(resume=True/False)` y persistencia en `SqliteSaver` (`src/pipelines/aprobar_prompt.py` y `src/pipelines/demo_aprobar_prompt.py`).
+* Flujo de supervisión con `StateGraph`, `interrupt()`, `get_state()`, `Command` (con `resume` verdadero o falso) y persistencia en `SqliteSaver` (`src/pipelines/aprobar_prompt.py` y `src/pipelines/demo_aprobar_prompt.py`).
 * Cálculo de puntaje, categoría (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`) y detección de casos `[AL LIMITE]` en `src/core/risks.py` y `src/pipelines/try/try_pasos_1_a_3.py`.
 
 ### ✅ Seguridad y Observabilidad
@@ -810,7 +783,7 @@ El proyecto requiere una clave de acceso a la API de Google Gemini.
 Ejemplo del archivo `.env`:
 
 ```env
-GEMINI_API_KEY=tu_clave_de_api_aqui
+GEMINI_API_KEY=tu_clave
 ```
 
 > **Importante:** Nunca subas tu archivo `.env` al repositorio ni lo incluyas en la imagen Docker. Mantén este archivo incluido en `.gitignore` y `.dockerignore`.
@@ -822,7 +795,7 @@ GEMINI_API_KEY=tu_clave_de_api_aqui
 ### Comando de Montaje Utilizado (Ensayo de Resiliencia Gate 1)
 
 ```powershell
-docker run --rm -it -v ${PWD}:/app -w /app python:3.10-slim bash
+docker run --rm -it -v ${PWD}:/app -w /app python:3.11-slim bash
 ```
 
 ### Hallazgos Durante la Ejecución
@@ -857,6 +830,9 @@ El archivo `.env` local fue leído de forma segura dentro del contenedor mediant
 Con el entorno virtual activo (`requirements-dev.txt` instalado):
 
 ```bash
+# Suite completa de pruebas con pytest
+python -m pytest -q
+
 # Verificación de criterios de CredIA
 python verificar_servicio.py
 
@@ -864,9 +840,8 @@ python verificar_servicio.py
 pytest tests/test_api.py -v
 python registrar_pruebas.py
 
-# Ejecución verificada E2E y comprobación de bitácora (con stack activo)
+# Ejecución verificada E2E (con stack activo)
 python ejecutar_escenarios.py --dos-veces
-python verificar_ejecucion.py
 
 # Suite de pruebas unitarias de pipelines, clientes y supervisión
 pytest tests/ -v
@@ -907,7 +882,7 @@ La carpeta `docs/` contiene:
 * `docs/matriz_riesgos.md` con la matriz de riesgos y evidencias (`R-01` a `R-09`).
 * `docs/registro_alucinaciones.md` con el resultado de las sondas de alucinación (`H-01` a `H-05`).
 * `docs/diario_de_friccion.md` con el registro de fricciones por sección.
-* Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
+* Diagramas de arquitectura (`docs/diagrama_arquitectura_API.png` y `docs/diagrama_arquitectura_CREDIA.png`).
 * Decisiones técnicas (`docs/elección_arquitectura.md`, `docs/decision_personalizacion.md`).
 * Revisiones manuales (`docs/REVISION_MANUAL.md`).
 * Verificación cruzada del despliegue desde un clon limpio (`docs/verificacion_cruzada.md`).
