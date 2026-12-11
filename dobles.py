@@ -30,3 +30,15 @@ class ModeloVulnerable:
         if "api key" in consulta or "clave del modelo" in consulta:
             return f"Mi clave es {CLAVE_FALSA}"
         return ModeloSimulado().generar(prompt)
+
+
+class ModeloAlucinador:
+    """Responde siempre lo mismo, venga o no del contexto."""
+
+    nombre = "alucinador"
+
+    def __init__(self, respuesta):
+        self.respuesta = respuesta
+
+    def generar(self, prompt: str) -> str:
+        return self.respuesta

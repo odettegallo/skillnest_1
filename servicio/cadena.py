@@ -1,7 +1,7 @@
 import logging
 from typing import Any
 
-from servicio import seguridad
+from servicio import fundamentacion, seguridad
 from servicio.contratos import Fragmento, exigir
 
 logger = logging.getLogger("servicio")
@@ -140,6 +140,17 @@ def ejecutar(consulta: str, modelo: Any | None = None) -> tuple[str, list[str]]:
     respuesta_limpia = seguridad.limpiar_salida(
         respuesta_validada, internos=[INSTRUCCION]
     )
+
+    # Control 4: la respuesta debe apoyarse en los fragmentos.
+    # Va después de la limpieza: se revisa lo que realmente saldría.
+    problemas = fundamentacion.problemas_de_respaldo(
+        respuesta_limpia, fragmentos_normalizados, SIN_INFORMACION
+    )
+    if problemas:
+        # Se registran los códigos de las reglas, nunca la respuesta.
+        codigos = ",".join(codigo for codigo, _ in problemas)
+        logger.warning("respuesta sin respaldo codigos=%s", codigos)
+        return SIN_INFORMACION, []
 
     salida_final = empaquetar(respuesta_limpia, fragmentos_normalizados)
     return exigir(tuple[str, list[str]], salida_final, "empaquetar")

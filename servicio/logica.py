@@ -13,7 +13,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
-from servicio import cadena, respaldo, seguridad
+from servicio import cadena, fundamentacion, respaldo, seguridad
 from servicio.contratos import ContratoIncumplido
 from servicio.esquemas import (
     DecisionHumana,
@@ -222,7 +222,6 @@ def _recuperar_politicas_y_sintesis(
     modelo_elegido = respaldo.elegir_modelo()
     sintesis_cadena, fuentes_cadena = cadena.ejecutar(resumen_caso, modelo=modelo_elegido)
     politicas_finales = list(dict.fromkeys(fuentes_cadena + politicas_base))
-
     # Para depurar bastan la longitud y los conteos: nunca el texto.
     logger.info(
         "consulta atendida longitud=%d fuentes=%d",
@@ -249,11 +248,35 @@ def _recuperar_politicas_y_sintesis(
             ]
             contexto = "\n\n".join(getattr(doc, "page_content", "") for doc in docs)
             sintesis_rag = bundle["chain"].invoke({"contexto": contexto, "caso": resumen_caso})
-            politicas_finales = list(dict.fromkeys(fuentes_rag + politicas_finales))
             sintesis_limpia = seguridad.limpiar_salida(
                 sintesis_rag, internos=[INSTRUCCION_RAG]
             )
-            return politicas_finales, sanitizar_texto(sintesis_limpia, max_chars=400)
+            # La síntesis debe apoyarse en lo recuperado o en el propio caso.
+            apoyo = [
+                {
+                    # La fuente puede venir como ruta: se compara el archivo.
+                    "fuente": re.split(r"[\\/]", str(
+                        doc.metadata.get("source")
+                        or doc.metadata.get("fuente")
+                        or ""
+                    ))[-1],
+                    "texto": doc.page_content,
+                }
+                for doc in docs
+            ] + [{"fuente": "caso", "texto": resumen_caso}]
+            problemas = fundamentacion.problemas_de_respaldo(
+                sintesis_limpia, apoyo, cadena.SIN_INFORMACION
+            )
+            if problemas:
+                logger.warning(
+                    "respuesta sin respaldo codigos=%s",
+                    ",".join(codigo for codigo, _ in problemas),
+                )
+            else:
+                politicas_finales = list(
+                    dict.fromkeys(fuentes_rag + politicas_finales)
+                )
+                return politicas_finales, sanitizar_texto(sintesis_limpia, max_chars=400)
         except ContratoIncumplido:
             raise
         except Exception:
