@@ -2,6 +2,12 @@
 
 Aplicación en Python y LangChain conectada a la API de Google Gemini, que integra **CredIA** (servicio de evaluación crediticia simulada en tres capas con FastAPI y Pydantic, cálculo de ratios y semáforos, pausa de revisión humana ante alertas `AMARILLO`, sanitización de *prompt injection*, vistas HTML en `credia_views/`, contenedorización con Docker y verificación automatizada de extremo a extremo), además de los módulos previos de resiliencia, fallback, RAG con ChromaDB, agentes con supervisión y telemetría.
 
+**¿Qué hace?** CredIA evalúa solicitudes de crédito sobre datos simulados y devuelve ratios, semáforos y un memo de riesgo. Sus operaciones son:
+
+* `GET /salud`: estado del servicio y del modelo (`estado: ok`, `modelo_activo`, `entorno`).
+* `POST /evaluaciones`: evalúa una solicitud; si algún indicador queda en `AMARILLO`, la evaluación queda en `revision_humana_pendiente`.
+* `POST /evaluaciones/{solicitud_id}/revision`: registra la decisión humana que cierra una evaluación pendiente.
+
 ---
 
 ## 📂 Estructura del Proyecto
@@ -25,12 +31,15 @@ plantilla-repositorio-base/
 │   ├── decision_personalizacion.md
 │   ├── diagrama_arquitectura_API.png
 │   ├── diagrama_arquitectura_CREDIA.png
+│   ├── diario_de_friccion.md           # Registro de fricciones detectadas al probar sin adivinar
 │   ├── elección_arquitectura.md
 │   ├── evidencia_petición.png
 │   ├── ficha_diseño_funcional.md
 │   ├── limites_autonomía_agent.md
 │   ├── limites_métrica.md
 │   ├── matriz_modelo.md                # Registro generado de la matriz de pruebas (MP-01..MP-09)
+│   ├── matriz_riesgos.md               # Matriz de riesgos generada con huella SHA-256 (R-01..R-09)
+│   ├── registro_alucinaciones.md       # Registro de sondas de alucinación y decisiones (H-01..H-05)
 │   ├── registro_ejecucion.md           # Registro verificado de ejecución completa (zona automática y manual)
 │   ├── registro_pruebas.md
 │   ├── respaldos.md                    # Documentación de componentes de respaldo y condiciones de retiro
@@ -152,11 +161,14 @@ plantilla-repositorio-base/
 ├── .dockerignore                       # Exclusiones del contexto de construcción Docker
 ├── .env.example
 ├── .gitignore
+├── alucinaciones.py                    # Sondas de alucinación y decisiones declaradas (H-01..H-05)
+├── ataques.py                          # Casos de ataque y controles de seguridad
 ├── buscar_secretos.py                  # Auditoría de secretos (SEC-1..SEC-5) en archivos, repositorio e imagen Docker
 ├── casos.py                            # Definición y ejecución de los 14 casos de prueba HTTP (V-01..V-04, I-01..I-10)
 ├── cliente_externo.py                  # Cliente HTTP externo para validar el servicio desplegado
 ├── compose.yaml                        # Stack Docker Compose: api (8000) + interfaz (8080)
 ├── consulta.json
+├── contar_friccion.py                  # Cuenta fricciones por sección en docs/diario_de_friccion.md y valida el README
 ├── diagnostico.py                      # Diagnóstico paso a paso de la cadena modular sin Docker
 ├── Dockerfile                          # Imagen Docker optimizada con usuario sin privilegios y HEALTHCHECK
 ├── ejecutar_escenarios.py              # Ejecutor E2E contra interfaz y API (soporta --dos-veces)
@@ -168,10 +180,12 @@ plantilla-repositorio-base/
 ├── original_requirements.txt
 ├── pyproject.toml
 ├── pytest.ini
+├── registrar_alucinaciones.py          # Evalúa sondas de alucinación y genera docs/registro_alucinaciones.md
 ├── registrar_ejecucion.py              # Generador de docs/registro_ejecucion.md con evidencia de corrida
 ├── registrar_pruebas.py                # Ejecución y registro de evidencia de los 14 casos de prueba
 ├── requirements.txt                    # Dependencias de producción del servicio
 ├── requirements-dev.txt                # Dependencias de desarrollo y pruebas (pytest, httpx)
+├── riesgos.py                          # Definición de riesgos (R-01..R-09) y generación de docs/matriz_riesgos.md
 ├── verificar_defectos.py
 ├── verificar_dockerfile.py
 ├── verificar_ejecucion.py              # Comprobaciones EJE-1..EJE-5 de ejecución E2E, repetibilidad y coherencia con bitácora
@@ -179,6 +193,7 @@ plantilla-repositorio-base/
 ├── verificar_imagen.py
 ├── verificar_parciales.py
 ├── verificar_registro.py               # Comprobaciones REG-1..REG-6 sobre docs/registro_ejecucion.md y vigencia del commit
+├── verificar_riesgos.py                # Comprobaciones RSK-1..RSK-4 sobre riesgos.py, evidencias, huella y pytest asociados
 ├── verificar_servicio.py
 ├── verificar_stack.py                  # Comprobaciones STK-1..STK-7 del stack Docker Compose
 └── README.md
@@ -516,12 +531,22 @@ PASA  REG-6 sin secretos -> ningún valor con forma de secreto
 
 ---
 
+## 🧭 Decisiones técnicas
+
+* **Recuperación por palabras clave, sin embeddings en el servicio.** El corpus de políticas es pequeño y se busca un resultado repetible, sin red ni claves. Cuesta que no distingue el sentido de una consulta ambigua (escenario `MP-09`, ver *Limitaciones conocidas*).
+* **Modo simulado por omisión.** Permite arrancar, probar y repetir corridas sin `GEMINI_API_KEY`; `GET /salud` declara `modelo_activo`. Cuesta que las respuestas no provienen de un modelo real (ver `docs/respaldos.md`).
+* **Pausa de revisión humana ante `AMARILLO`.** Evita aprobar automáticamente casos dudosos. Cuesta que esas evaluaciones no se cierran hasta que una persona decide.
+
+---
+
 ## 🧪 Matriz de Pruebas, Inspección Puntual y Limitaciones Conocidas
 
-Además de los 14 casos HTTP (`casos.py` / `registrar_pruebas.py`) y los 13 escenarios E2E (`escenarios.py` / `ejecutar_escenarios.py`), el proyecto incorpora una matriz de pruebas con huella SHA-256 y un visor rápido en memoria:
+Además de los 14 casos HTTP (`casos.py` / `registrar_pruebas.py`) y los 13 escenarios E2E (`escenarios.py` / `ejecutar_escenarios.py`), el proyecto incorpora matrices de pruebas con huella SHA-256, registro de alucinaciones, verificación de riesgos y un visor rápido en memoria:
 
 * **`matriz_modelo.py`:** define 9 escenarios (`MP-01` a `MP-09`) de tipos `valido`, `invalido` y `borde` adaptados al esquema real de CredIA (`SOLICITUD_VALIDA`, `SOLICITUD_RIESGO_ALTO`, `REVISION_VALIDA`, límites de longitud en `antecedentes`, tildes descompuestas y declaración de `hallazgo` con `clasificacion` y `decision`).
 * **`ejecutar_matriz.py`:** ejecuta la matriz en memoria (`TestClient` sobre `servicio.main:app`) o por red (`--url`), calcula la huella SHA-256 de la matriz y, con `--escribir`, genera el registro en `docs/matriz_modelo.md`.
+* **`alucinaciones.py` y `registrar_alucinaciones.py`:** evalúan las sondas `H-01` a `H-05` y, con `--escribir`, generan `docs/registro_alucinaciones.md`.
+* **`riesgos.py` y `verificar_riesgos.py`:** modelan los 9 riesgos (`R-01` a `R-09`) con puntajes inherente y residual, evidencias vinculadas (`ataques.py`, `alucinaciones.py`, `matriz_modelo.py` y pruebas en `tests/parciales/test_seguridad.py` y `tests/parciales/test_fundamentacion.py`), generan `docs/matriz_riesgos.md` (`--escribir`) y comprueban `RSK-1` a `RSK-4`.
 * **`mirar.py`:** envía una petición HTTP en memoria, sin levantar servidor ni usar la red, y muestra el código de estado y la respuesta JSON formateada.
 
 ### Comandos de uso
@@ -536,6 +561,13 @@ python ejecutar_matriz.py --matriz matriz_modelo --escribir
 # Ejecutar la matriz contra un servicio en marcha por red
 python ejecutar_matriz.py --matriz matriz_modelo --url http://127.0.0.1:8000
 
+# Evaluar sondas de alucinación y generar docs/registro_alucinaciones.md
+python registrar_alucinaciones.py --escribir
+
+# Generar docs/matriz_riesgos.md y verificar RSK-1..RSK-4
+python riesgos.py --escribir
+python verificar_riesgos.py
+
 # Inspeccionar un endpoint en memoria
 python mirar.py GET /salud
 ```
@@ -545,6 +577,20 @@ python mirar.py GET /salud
 * **Ambigüedad semántica no soportada (`MP-09`):** en la ejecución en memoria de la matriz se cumplen **8 de 9 escenarios**. `MP-09` permanece en `FALLA` (`-> falta 'sin_ambiguedad_no_soportada'`) y está clasificado como `limitacion` declarada (no se modifica la lógica en esta iteración). Se conserva en la matriz sin alterar el resultado.
 * **Alertas `AMARILLO` con revisión humana:** las evaluaciones con indicadores en `AMARILLO` quedan en `revision_humana_pendiente` y requieren una decisión humana antes de confirmar la aprobación.
 * **Entorno simulado en pruebas locales:** las corridas en memoria y con `modelo_activo: "simulado"` en `GET /salud` validan contratos, reglas y flujos sobre datos simulados.
+
+---
+
+## 🔍 Diario de Fricción y Comprobación de Secciones
+
+Para detectar puntos donde quien recibe el proyecto debe adivinar o revisar archivos sin guía, el repositorio incluye un diario de fricción en clon limpio y su contador por sección:
+
+* **`docs/diario_de_friccion.md`:** tabla estructurada (`Nº | Qué pasó | Qué faltaba | Sección`) con las fricciones observadas al recorrer el proyecto.
+* **`contar_friccion.py`:** cuenta las fricciones agrupadas por sección y, al pasar `--readme README.md`, verifica si el documento contiene las secciones pedidas por el diario.
+
+```powershell
+python contar_friccion.py
+python contar_friccion.py --readme README.md
+```
 
 ---
 
@@ -593,6 +639,7 @@ Ambos servicios deben mostrar `(healthy)`. Además, `http://127.0.0.1:8000/salud
 | Los 13 escenarios E2E son repetibles | `python ejecutar_escenarios.py --dos-veces` | 13 de 13 escenarios cumplidos en ambas corridas |
 | La ejecución E2E y la bitácora son coherentes | `python verificar_ejecucion.py` | 5 de 5 comprobaciones cumplidas |
 | El registro de ejecución es íntegro y vigente | `python verificar_registro.py` | 6 de 6 comprobaciones cumplidas |
+| La matriz de riesgos y sus pruebas pasan | `python verificar_riesgos.py` | 4 de 4 comprobaciones cumplidas |
 | El stack levanta, pasa los casos y se apaga | `python verificar_stack.py` | 7 de 7 comprobaciones cumplidas |
 | La entrega está completa | `python verificar_entrega.py` | 7 de 7 comprobaciones cumplidas |
 
@@ -857,6 +904,9 @@ La carpeta `docs/` contiene:
 * `docs/registro_ejecucion.md` con la evidencia verificada de ejecución completa.
 * `docs/respaldos.md` con la especificación de piezas incompletas, variables de control y condiciones de retiro.
 * `docs/matriz_modelo.md` con el registro de la matriz de pruebas (`MP-01` a `MP-09`).
+* `docs/matriz_riesgos.md` con la matriz de riesgos y evidencias (`R-01` a `R-09`).
+* `docs/registro_alucinaciones.md` con el resultado de las sondas de alucinación (`H-01` a `H-05`).
+* `docs/diario_de_friccion.md` con el registro de fricciones por sección.
 * Diagramas de arquitectura (`diagrama_arquitectura_API.png` y `diagrama_arquitectura_CREDIA.png`).
 * Decisiones técnicas (`docs/elección_arquitectura.md`, `docs/decision_personalizacion.md`).
 * Revisiones manuales (`docs/REVISION_MANUAL.md`).
