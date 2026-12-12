@@ -274,7 +274,7 @@ GEMINI_API_KEY=tu_clave
 ### 5. Ejecutar servicio CredIA y comprobaciones locales
 
 ```bash
-# Arrancar el servicio FastAPI de CredIA (documentación interactiva en http://127.0.0.1:8000/docs)
+# Levantar el servicio FastAPI de CredIA (documentación interactiva en http://127.0.0.1:8000/docs)
 uvicorn servicio.main:app --reload
 
 # Ejecutar el verificador de criterios y documentación de CredIA

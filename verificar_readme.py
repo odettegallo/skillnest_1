@@ -13,7 +13,7 @@ import textwrap
 from pathlib import Path
 
 import buscar_secretos
-from contar_friccion import normal, secciones
+from contar_friccion import normal
 
 README = Path("README.md")
 SECCIONES = {
@@ -31,6 +31,30 @@ SECCIONES = {
 MODULOS = ("pytest", "venv", "uvicorn")
 PERMITIDAS = (".env", ".venv")
 EXTENSIONES = (".py", ".md", ".yaml", ".txt", ".png")
+
+
+def secciones(texto):
+    """{titulo normalizado: cuerpo} de los encabezados # a ###.
+
+    Ignora las lineas dentro de bloques de codigo: un comentario de bash
+    (# ...) no es un encabezado. Si un titulo se repite, gana el primero.
+    """
+    resultado, titulo, cuerpo, en_bloque = {}, None, [], False
+    for linea in texto.splitlines():
+        if linea.lstrip().startswith("```"):
+            en_bloque = not en_bloque
+            cuerpo.append(linea)
+            continue
+        m = None if en_bloque else re.match(r"^#{1,3} +(.+)$", linea)
+        if m:
+            if titulo is not None:
+                resultado.setdefault(titulo, "\n".join(cuerpo))
+            titulo, cuerpo = normal(m.group(1)), []
+        else:
+            cuerpo.append(linea)
+    if titulo is not None:
+        resultado.setdefault(titulo, "\n".join(cuerpo))
+    return resultado
 
 
 def cuerpo_de(texto, clave):
