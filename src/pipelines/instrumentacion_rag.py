@@ -23,10 +23,6 @@ from core.metrics import calcular_costo_por_tokens
 
 load_dotenv()
 
-if not os.environ.get("GEMINI_API_KEY"):
-    raise SystemExit('Falta GEMINI_API_KEY. Defínela en tu archivo ".env" y vuelve a ejecutar.')
-
-
 @contextmanager
 def medir(tiempos, etapa):
     inicio = time.perf_counter()
@@ -71,6 +67,8 @@ def registrar_consulta(
     archivo_trazas="reports/trazas_rag.jsonl",
 ):
     """Consulta RAG real con trace_id, filtro anti-inyección, fallback de modelos y registro de consumo."""
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError('Falta GEMINI_API_KEY. Defínela en tu archivo ".env" y vuelve a ejecutar.')
     Path(archivo_trazas).parent.mkdir(parents=True, exist_ok=True)
     logger = obtener_logger_json("rag_observabilidad", archivo_jsonl=archivo_trazas, consola=False)
     callback = CallbackObservabilidad(logger)
