@@ -1,7 +1,6 @@
 import logging
 import os
 import sys
-import pytest
 from pathlib import Path
 from typing import TypedDict
 
@@ -19,15 +18,6 @@ from pipelines.instrumentacion_rag import registrar_consulta
 # Dato sensible de prueba que NUNCA debe aparecer en los logs
 CORREO = "ana.perez@example.com"
 PREGUNTA = "Cual es la politica de devoluciones? Mi correo es " + CORREO
-
-INDICE = Path(RAIZ_PROYECTO) / "vectorstore"
-
-requiere_gemini = pytest.mark.skipif(
-    not os.environ.get("GEMINI_API_KEY")
-    or not INDICE.is_dir()
-    or not any(INDICE.iterdir()),
-    reason="requiere GEMINI_API_KEY y el indice en vectorstore/",
-)
 
 # ===== ADAPTA ESTA SECCION A TU PROYECTO =====
 logger = logging.getLogger("rag_observabilidad")
@@ -94,40 +84,17 @@ def crear_supervision():
 
 # ===== FIN DE LA SECCION A ADAPTAR =====
 
-INDICE = Path(RAIZ_PROYECTO) / "vectorstore"
 
-requiere_gemini = pytest.mark.skipif(
-    not os.environ.get("GEMINI_API_KEY")
-    or not INDICE.is_dir()
-    or not any(INDICE.iterdir()),
-    reason="requiere GEMINI_API_KEY y el indice en vectorstore/",
-)
 def test_1_pipeline_sin_excepciones():
     respuesta, _ = ejecutar_servicio(PREGUNTA)
     assert isinstance(respuesta, str) and len(respuesta.strip()) > 0
 
-INDICE = Path(RAIZ_PROYECTO) / "vectorstore"
-
-requiere_gemini = pytest.mark.skipif(
-    not os.environ.get("GEMINI_API_KEY")
-    or not INDICE.is_dir()
-    or not any(INDICE.iterdir()),
-    reason="requiere GEMINI_API_KEY y el indice en vectorstore/",
-)
 
 def test_2_respuesta_cita_fuente():
     respuesta, fuentes = ejecutar_servicio(PREGUNTA)
     assert fuentes, "el servicio no devolvio ninguna fuente"
     assert any(f in respuesta for f in fuentes), "la respuesta no menciona su fuente"
 
-INDICE = Path(RAIZ_PROYECTO) / "vectorstore"
-
-requiere_gemini = pytest.mark.skipif(
-    not os.environ.get("GEMINI_API_KEY")
-    or not INDICE.is_dir()
-    or not any(INDICE.iterdir()),
-    reason="requiere GEMINI_API_KEY y el indice en vectorstore/",
-)
 
 def test_3_logs_sin_contenido_crudo(caplog):
     with caplog.at_level(logging.INFO):
