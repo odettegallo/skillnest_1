@@ -23,8 +23,9 @@ from core.metrics import calcular_costo_por_tokens
 
 load_dotenv()
 
+"""Consulta RAG real con trace_id, filtro anti-inyección, fallback de modelos y registro de consumo."""
 if not os.environ.get("GEMINI_API_KEY"):
-    raise SystemExit('Falta GEMINI_API_KEY. Defínela en tu archivo ".env" y vuelve a ejecutar.')
+        raise RuntimeError('Falta GEMINI_API_KEY. Defínela en tu archivo ".env" y vuelve a ejecutar.')
 
 
 @contextmanager
