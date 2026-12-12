@@ -201,7 +201,16 @@ plantilla-repositorio-base/
 
 ## 🚀 Guía de Instalación y Ejecución Local
 
-Sigue estos pasos para configurar y ejecutar el proyecto en tu equipo.
+Solo hace falta para ejecutar las pruebas o arrancar el servicio sin Docker. Desde la raíz del repositorio:
+
+```bash
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+pip install -r requirements-dev.txt
+```
+
+En Windows (PowerShell) la activación es `.\venv\Scripts\Activate.ps1`. `requirements.txt` instala el servicio y `requirements-dev.txt` agrega `pytest` y `httpx` para las pruebas. A continuación, el detalle paso a paso.
 
 ### 1. Clonar el repositorio
 
@@ -590,6 +599,12 @@ docker compose up -d --build --wait
 ```
 
 Construye las imágenes de `api` y `interfaz` y espera a que estén `healthy`. La interfaz solo arranca cuando la API está sana. La API queda en `http://127.0.0.1:8000/docs` y la interfaz en `http://127.0.0.1:8080`.
+
+Sin Docker, con el entorno virtual activo (ver la guía de instalación local):
+
+```bash
+python -m uvicorn servicio.main:app --port 8000
+```
 
 > Si antes levantaste el contenedor suelto `credia` (sección de Despliegue con Docker), deténlo con `docker rm -f credia`: usa el mismo puerto `8000`.
 
