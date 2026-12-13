@@ -8,6 +8,12 @@ from core.client_api import (
 )
 from core.client import consultar_modelo
 
+@pytest.fixture(autouse=True)
+def clave_falsa(monkeypatch):
+    """Las pruebas simulan la red: no necesitan clave real ni esperar."""
+    monkeypatch.setenv("GEMINI_API_KEY", "clave-de-prueba")
+    monkeypatch.setattr(client_api.time, "sleep", lambda segundos: None)
+
 
 def test_enviar_peticion_credencial_invalida():
     """Verifica que ante una credencial inválida (401/403) se lance ValueError inmediatamente sin reintentar."""
