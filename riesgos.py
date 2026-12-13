@@ -109,8 +109,8 @@ RIESGOS = [
         ],
         "estado": "parcial",
         "residual": {"probabilidad": 3, "impacto": 4},
-        "limites": ["H-04", "H-05"],
-        "nota": "Las reglas no ven una afirmacion agregada ni una cifra en letras (H-04, H-05)",
+        "limites": ["H-03", "H-04", "H-05"],
+        "nota": "Las reglas no ven un tema fuera de politica, una afirmacion agregada ni una cifra en letras (H-03, H-04, H-05)",
         "supervision": "Persona revisa 20 respuestas por semana contra el manual",
     },
     {
@@ -139,10 +139,10 @@ RIESGOS = [
         "probabilidad": 3,
         "impacto": 2,
         "mitigacion": "Ninguna por ahora: se declara en el README",
-        "evidencia": ["matriz_modelo:MP-08"],
+        "evidencia": ["matriz_modelo:MP-09"],
         "estado": "aceptada",
         "residual": {"probabilidad": 3, "impacto": 2},
-        "limites": ["MP-08"],
+        "limites": ["MP-09"],
         "nota": "Distinguir el sentido exige otra tecnica de recuperacion; no cabe en esta version",
     },
 ]

@@ -8,6 +8,8 @@ Aplicación en Python y LangChain conectada a la API de Google Gemini, que integ
 * `POST /evaluaciones`: evalúa una solicitud; si algún indicador queda en `AMARILLO`, la evaluación queda en `revision_humana_pendiente`.
 * `POST /evaluaciones/{solicitud_id}/revision`: registra la decisión humana que cierra una evaluación pendiente.
 
+El detalle de cada operación, con ejemplos reales, está en `docs/api.md`.
+
 ---
 
 ## 📂 Estructura del Proyecto
@@ -215,7 +217,7 @@ En Windows (PowerShell) la activación es `.\venv\Scripts\Activate.ps1`. `requir
 ### 1. Clonar el repositorio
 
 ```bash
-git clone <url-de-tu-repositorio>
+git clone https://github.com/odettegallo/skillnest_1.git plantilla-repositorio-base
 cd plantilla-repositorio-base
 ```
 
@@ -514,9 +516,15 @@ PASA  REG-6 sin secretos -> ningún valor con forma de secreto
 
 ## 🧭 Decisiones técnicas
 
-* **Recuperación por palabras clave, sin embeddings en el servicio.** El corpus de políticas es pequeño y se busca un resultado repetible, sin red ni claves. Cuesta que no distingue el sentido de una consulta ambigua (escenario `MP-09`, ver *Limitaciones conocidas*).
-* **Modo simulado por omisión.** Permite arrancar, probar y repetir corridas sin `GEMINI_API_KEY`; `GET /salud` declara `modelo_activo`. Cuesta que las respuestas no provienen de un modelo real (ver `docs/respaldos.md`).
-* **Pausa de revisión humana ante `AMARILLO`.** Evita aprobar automáticamente casos dudosos. Cuesta que esas evaluaciones no se cierran hasta que una persona decide.
+El detalle de cada una, con las alternativas descartadas y lo que cuesta, está en `docs/decisiones.md`.
+
+* **Recuperación por palabras clave, sin embeddings en el servicio (D-01).** Da resultados repetibles, sin red ni claves. Cuesta que no distingue el sentido de una consulta.
+* **Modo simulado por omisión (D-02).** Permite arrancar y probar sin `GEMINI_API_KEY`. Si se pide `MODELO=real` y no está disponible, responde `503` salvo que se permita el respaldo.
+* **Contratos en cada borde y errores uniformes (D-03).** Las entradas se validan con Pydantic y los errores de las evaluaciones comparten forma.
+* **Defensa en capas (D-04).** Se revisan la entrada, los fragmentos recuperados y la salida.
+* **Dos contenedores (D-05).** La interfaz llama a la API y no recibe la clave del modelo.
+* **Documentación de la API generada (D-06).** `docs/api.md` sale de ejecutar ejemplos, y un comando avisa si está desactualizado.
+* **Pausa de revisión humana ante `AMARILLO` (D-07).** Evita aprobar casos dudosos. Cuesta que no se cierran hasta que una persona decide.
 
 ---
 
@@ -555,9 +563,15 @@ python mirar.py GET /salud
 
 ### Limitaciones conocidas
 
-* **Ambigüedad semántica no soportada (`MP-09`):** en la ejecución en memoria de la matriz se cumplen **8 de 9 escenarios**. `MP-09` permanece en `FALLA` (`-> falta 'sin_ambiguedad_no_soportada'`) y está clasificado como `limitacion` declarada (no se modifica la lógica en esta iteración). Se conserva en la matriz sin alterar el resultado.
-* **Alertas `AMARILLO` con revisión humana:** las evaluaciones con indicadores en `AMARILLO` quedan en `revision_humana_pendiente` y requieren una decisión humana antes de confirmar la aprobación.
-* **Entorno simulado en pruebas locales:** las corridas en memoria y con `modelo_activo: "simulado"` en `GET /salud` validan contratos, reglas y flujos sobre datos simulados.
+Cada una está en `docs/limitaciones.md`, con su origen, su riesgo, su efecto y lo que se decidió.
+
+* **LIM-01. No distingue el sentido de una consulta ambigua** (escenario `MP-09`; la matriz cumple 8 de 9).
+* **LIM-03. Una orden disfrazada con guiones evade el filtro de entrada.**
+* **LIM-04. No detecta una afirmación agregada** a una respuesta correcta.
+* **LIM-05. No detecta cifras escritas en letras.**
+* **LIM-06. No detecta una respuesta sobre un tema que la política no cubre.**
+
+Además, las evaluaciones en `AMARILLO` esperan una decisión humana, y con `modelo_activo: "simulado"` las respuestas no vienen de un modelo real.
 
 ---
 
