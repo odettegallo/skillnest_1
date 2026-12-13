@@ -14,7 +14,10 @@ from servicio.esquemas import (
 
 PATRON_SOLICITUD_ID = r"^SOL-\d{4}-[A-Za-z0-9-]+$"
 
+SIN_MODELO = "Se pidio el modelo real, no esta disponible y no se permite respaldo."
+
 ERRORES_EVALUACION = {
+    503: {"model": ErrorRespuesta, "description": SIN_MODELO},
     422: {
         "model": ErrorRespuesta,
         "description": "La petición no cumple el formato o las reglas de validación.",
@@ -46,7 +49,12 @@ app = FastAPI(
 registrar(app)
 
 
-@app.get("/salud", tags=["sistema"], summary="Comprobar el servicio")
+@app.get(
+    "/salud",
+    tags=["sistema"],
+    summary="Comprobar el servicio",
+    responses={503: {"description": SIN_MODELO}},
+)
 def salud():
     modelo = "configurado" if config.modelo_configurado() else "sin clave"
     datos = {"entorno": config.entorno(), "modelo": modelo}
