@@ -206,8 +206,8 @@ Solo hace falta para ejecutar las pruebas o arrancar el servicio sin Docker. Des
 ```bash
 python -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 ```
 
 En Windows (PowerShell) la activación es `.\venv\Scripts\Activate.ps1`. `requirements.txt` instala el servicio y `requirements-dev.txt` agrega `pytest` y `httpx` para las pruebas. A continuación, el detalle paso a paso.
@@ -241,12 +241,12 @@ Las dependencias están separadas entre producción (`requirements.txt`) y desar
 
 ```bash
 # Dependencias del servicio en producción
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 
 # Dependencias de desarrollo y pruebas (incluye pytest y httpx)
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
 
-pip install -e .
+python -m pip install -e .
 ```
 
 ### 4. Configurar las credenciales (.env)

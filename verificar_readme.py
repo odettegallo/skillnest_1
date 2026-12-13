@@ -134,6 +134,7 @@ def variables(texto):
 def comandos_validos(texto):
     problemas, vistos = [], 0
     for c in candidatos(texto):
+        c = re.sub(r"^python3? +-m +pip ", "pip ", c)  # revisa el archivo igual que con pip
         m = re.match(r"python3? +(-m +(\w+)|(\S+\.py))", c)
         if m:
             vistos += 1
