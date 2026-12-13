@@ -585,7 +585,7 @@ python contar_friccion.py --readme README.md
 
 1. Copia el archivo de ejemplo: `cp .env.example .env` (en Windows PowerShell: `Copy-Item .env.example .env`).
 2. Completa los valores en `.env`. El archivo `.env` está ignorado por Git y no se incluye en las imágenes Docker.
-   * `GEMINI_API_KEY` (secreto): clave de la API de Google Gemini. Puede quedar vacía; el servicio arranca en modo simulado si se permite respaldo.
+      * `GEMINI_API_KEY` (secreto): clave de la API de Google Gemini. Puede quedar vacía con `MODELO=simulado`, que es el valor por omisión.
    * `ENTORNO` (configuración): `desarrollo` o `produccion`. Por defecto es `desarrollo`.
    * `MODELO` (configuración): selecciona el modo de ejecución (`simulado` por omisión, o `real` para usar Gemini).
    * `PERMITIR_RESPALDO` (configuración): `1` para permitir respaldo controlado si el modelo real no está disponible, `0` para fallar de forma explícita.
