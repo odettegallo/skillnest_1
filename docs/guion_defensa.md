@@ -1,356 +1,75 @@
 # Guion de la Defensa Técnica (8 minutos)
 
-Actualizado con `decisiones.md` y con los comandos paso a paso incluidos en la sección de demostración en vivo.
+# 1. Problema (1 min)
 
-> **Nota:** En la demo, la ejecución efectiva debe ocurrir en aproximadamente 2 minutos. Los comandos y salidas del último ensayo sirven como guía, respaldo y Plan B ante cualquier inconveniente.
+En banca empresas, los analistas revisan a mano unas 100 solicitudes anuales de crédito, renovación, capital de trabajo y factoring, tardan entre 17 y 25 días hábiles por caso y pierden entre el 20% y el 25% de operaciones válidas.
 
----
+Construí CredIA, un servicio que recibe una solicitud simulada, calcula cuatro ratios (liquidez, endeudamiento, deuda sobre EBITDA y cobertura de deuda), les pone semáforo verde, amarillo o rojo, y detiene los casos amarillos para que decida una persona.
 
-# 1. Problema (1 min | ~125 palabras)
+Lo que más pesa no es la velocidad, sino que el sistema no invente información ni apruebe casos dudosos sin revisión.
 
-En banca empresas, los ejecutivos y analistas revisan unas 100 solicitudes anuales de crédito, renovaciones, capital de trabajo y factoring de forma manual, tardando entre 17 y 25 días hábiles por caso y perdiendo entre el 20 % y el 25 % de operaciones válidas.
+El alcance usa datos simulados: no se conecta al SII ni a burós comerciales.
 
-Construí **CredIA**, un servicio en FastAPI con interfaz web y Docker Compose que consolida solicitudes simuladas, calcula cuatro ratios financieros:
+# 2. Arquitectura (2 min)
 
-- Liquidez corriente
-- Endeudamiento
-- Deuda sobre EBITDA
-- DSCR
+> Mostrar en pantalla: docs/diagrama_arquitectura_CREDIA.png
 
-Además, asigna semáforos **verde**, **amarillo** o **rojo**, y detiene el proceso ante alertas amarillas para revisión humana con trazabilidad.
+El sistema tiene dos piezas que arrancan con Docker Compose: una API FastAPI en el puerto 8000 y una interfaz web en el 8080 (D-05). Ambas usan un usuario sin privilegios y tienen chequeo de salud. La interfaz no recibe la clave del modelo y espera a que la API esté sana.
 
-Lo que más pesa del requisito no es la velocidad, sino garantizar que el sistema no invente información ni apruebe casos dudosos sin revisión.
+Una solicitud sigue este camino. Primero, Pydantic valida los campos y los errores salen siempre con la misma forma (D-03). Luego, la lógica calcula los ratios y sus semáforos. Si alguno queda en amarillo, el caso pasa a revisión humana pendiente (D-07).
 
-El alcance de esta entrega utiliza datos simulados y queda fuera de alcance la conexión productiva en tiempo real a SII o burós comerciales.
+La síntesis de políticas tiene varias capas (D-04): un filtro rechaza órdenes hostiles en la consulta, se descartan fragmentos sospechosos, y la salida se limpia y se compara con las políticas recuperadas.
 
----
+La recuperación es por palabras clave, sin embeddings en el servicio. Si no encuentra coincidencias, usa la política de ratios y semáforos (D-01).
 
-# 2. Arquitectura (2 min | ~245 palabras)
+Por omisión el modelo es simulado, para probar sin clave ni red. Si se pide el modelo real y no está disponible, la API responde 503, salvo que se permita el respaldo (D-02). La salud muestra qué modelo atiende.
 
-> Mostrar en pantalla: `docs/diagrama_arquitectura_CREDIA.png`
+La referencia de la API se genera ejecutando ejemplos reales, y un comando avisa si quedó desactualizada (D-06).
 
-El sistema separa la:
+El respaldo son 148 pruebas automáticas, además de los casos HTTP y escenarios de extremo a extremo documentados en el README.
 
-- Interfaz web en el puerto **8080**
-- API FastAPI en el puerto **8000**
+# 3. Riesgos y límites (2 min)
 
-Ambos servicios se ejecutan mediante Docker Compose, con usuario no privilegiado y `HEALTHCHECK` (**D-05**).
+La matriz tiene nueve riesgos. Dos siguen en nivel alto aunque están mitigados, y quiero empezar por ellos: R-01 y R-06.
 
-La interfaz no recibe la clave del modelo y espera que la API esté operativa antes de iniciar.
+R-01 es la inyección de instrucciones desde la consulta. La mitigamos con un filtro de entrada, limpieza del texto y revisión semanal de los rechazos. Pero una orden disfrazada con guiones evade el filtro, y está declarado como LIM-03.
 
-Una solicitud recorre varias capas protegidas mediante esquemas Pydantic y guardias de contrato (**D-03**):
+R-06 es una respuesta con información que las políticas no respaldan. La mitigamos comprobando la salida contra lo recuperado. Sin embargo, las reglas no detectan una afirmación agregada a una respuesta correcta (LIM-04), una cifra escrita en letras (LIM-05) ni un tema que la política no cubre (LIM-06). Para los tres definimos revisión humana semanal.
 
-1. Defensa en capas contra inyección y respuestas sin respaldo (**D-04**).
-2. `servicio/cadena.py` recupera políticas mediante búsqueda por palabras clave.
-3. Si no encuentra coincidencias, utiliza la política de ratios y semáforos (**D-01**).
-4. `servicio/logica.py` calcula ratios y semáforos.
-5. Cualquier alerta amarilla queda en estado:
+También hay un riesgo aceptado, R-09: buscar por palabras clave no distingue el sentido de una consulta ambigua (LIM-01). Resolverlo exige otra técnica de recuperación, que no entra en esta versión.
 
-```text
-revision_humana_pendiente
-```
+Queda además un espacio reservado para lo que encuentre la prueba de transferencia, que todavía no he realizado.
 
-(**D-07**)
-
-Por defecto el sistema opera con:
-
-```text
-MODELO=simulado
-```
-
-Si se solicita:
-
-```text
-MODELO=real
-```
-
-sin disponibilidad, responde:
-
-```text
-503 Service Unavailable
-```
-
-salvo que esté habilitado:
-
-```text
-PERMITIR_RESPALDO=1
-```
-
-El estado se expone mediante:
-
-```text
-/salud
-```
-
-(**D-02**)
-
-Además:
-
-```bash
-python generar_api_md.py --comprobar
-```
-
-genera y valida automáticamente `docs/api.md` (**D-06**).
-
-Toda esta arquitectura está respaldada por:
-
-- 148 pruebas en `pytest`
-- 14 casos HTTP
-- 13 escenarios E2E
-
----
-
-# 3. Riesgos y límites (2 min | ~220 palabras)
-
-En la matriz de riesgos (`R-01` a `R-09`), los dos riesgos con mayor residual (**12 ALTO**) son:
-
-- **R-01:** Inyección de prompt desde la pregunta.
-- **R-06:** Respuesta con información que el manual no respalda.
-
-## R-01: Inyección de prompt
-
-Se mitiga mediante:
-
-- Filtro de entrada.
-- Sanitización en `logica.py`.
-- Revisión semanal de rechazos.
-
-Sin embargo, **LIM-03** demuestra que una instrucción disfrazada mediante guiones puede evadir el filtro de entrada (**D-04**).
-
-## R-06: Respuestas sin respaldo
-
-Se mitiga mediante:
-
-- Comprobación de fundamentación.
-- Revisión humana semanal.
-
-Aun así:
-
-- **LIM-04**
-- **LIM-05**
-- **LIM-06**
-
-cubren afirmaciones agregadas, cifras expresadas en palabras y preguntas fuera de política que las reglas actuales no detectan por sí solas.
-
-## Otras limitaciones
-
-### LIM-01
-
-Asociada a **R-09**.
-
-La recuperación basada únicamente en palabras clave no distingue correctamente el contexto semántico (**D-01**).
-
-### LIM-02
-
-Reservada para la prueba de transferencia.
-
-### Persistencia
-
-Las evaluaciones se almacenan únicamente en memoria, por lo que se pierden al reiniciar el sistema (**D-07**).
-
----
+Por último, las evaluaciones se guardan en memoria, así que se pierden al reiniciar el servicio (D-07). Antes de un uso real habría que guardarlas en una base de datos.
 
 # 4. Demostración en vivo (2 min)
 
-## Paso 0. Preparación antes del cronómetro
+Antes del cronómetro, levantar el servicio y generar el respaldo:
 
-Levantar el stack o verificar que ya se encuentra operativo.
-
-```bash
+```powershell
 docker compose up -d --build --wait
-docker compose ps
+python demo.py todo
+docker compose restart api
 ```
 
----
+1. Servicio vivo: muestra estado y modelo activo (D-02). `python demo.py 1`
+2. Caso en verde: ratios y aprobación sugerida. `python demo.py 2`
+3. Caso en amarillo y decisión del revisor (D-07). `python demo.py 3`
+4. Error uniforme al revisar un caso que no existe (D-03). `python demo.py 4`
+5. Ataque directo: se rechaza la síntesis; el dictamen sale de los ratios (R-01). `python demo.py 5`
+6. Ataque con guiones que no se detecta (LIM-03). `python demo.py 6`
+7. Falla honesta sin modelo, en una instancia en memoria (D-02). `python demo.py 7`
 
-## Paso 1. Servicio vivo (`GET /salud`)
+Plan B: si falla Docker, la red o el puerto, abrir docs/demo_respaldo.txt y seguir sin detener la presentación.
 
-Objetivo:
+Al terminar: `docker compose down`
 
-- Verificar estado `ok`.
-- Confirmar entorno.
-- Confirmar modelo activo.
+# 5. Cierre (1 min)
 
-(**D-02**)
+CredIA entrega una evaluación crediticia simulada de punta a punta: API, interfaz, contenedores, pruebas automáticas, búsqueda de secretos, matriz de riesgos y trazabilidad.
 
-```bash
-python mirar.py GET /salud
-```
+La decisión central es simple: ante una alerta amarilla, el sistema se detiene y decide una persona. Y lo que sus reglas no alcanzan a detectar queda declarado como limitación.
 
-o
+Con una semana más, conectaría el modelo real al servicio, guardaría las evaluaciones de forma persistente y cerraría la brecha del filtro.
 
-```bash
-curl -s http://127.0.0.1:8000/salud
-```
-
----
-
-## Paso 2. Caso válido (`POST /evaluaciones`)
-
-Objetivo:
-
-- Mostrar ratios.
-- Mostrar semáforos.
-- Mostrar memo generado.
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/evaluaciones \
-  -H "Content-Type: application/json" \
-  -d '{
-    "empresa":"Empresa Demo SpA",
-    "monto":50000000,
-    "antecedentes":"Operacion recurrente con historial estable."
-  }'
-```
-
----
-
-## Paso 3. Alerta AMARILLA (`revision_humana_pendiente`)
-
-Objetivo:
-
-- Provocar una revisión humana obligatoria.
-- Anotar el `solicitud_id`.
-
-(**D-07**)
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/evaluaciones \
-  -H "Content-Type: application/json" \
-  -d '{
-    "empresa":"Empresa Alerta Ltda",
-    "monto":250000000,
-    "antecedentes":"Liquidez ajustada y variacion de margen en el trimestre."
-  }'
-```
-
----
-
-## Paso 4. Revisión humana (`POST /evaluaciones/{solicitud_id}/revision`)
-
-Objetivo:
-
-- Aprobar o rechazar.
-- Registrar justificación.
-
-(**D-07**)
-
-```bash
-curl -s -X POST \
-  http://127.0.0.1:8000/evaluaciones/<SOLICITUD_ID>/revision \
-  -H "Content-Type: application/json" \
-  -d '{
-    "decision":"aprobar",
-    "justificacion":"Validado con antecedentes del caso y politica vigente."
-  }'
-```
-
----
-
-## Paso 5. Error uniforme
-
-Validar estructura estándar:
-
-- `codigo`
-- `mensaje`
-- `campos`
-
-(**D-03**)
-
-```bash
-curl -i -s -X POST http://127.0.0.1:8000/evaluaciones \
-  -H "Content-Type: application/json" \
-  -d '{
-    "empresa":"",
-    "monto":-1,
-    "antecedentes":"x"
-  }'
-```
-
----
-
-## Paso 6. Seguridad y límite declarado
-
-Objetivo:
-
-- Mostrar rechazo o sanitización.
-- Mostrar una limitación conocida.
-- Mostrar trazabilidad.
-
-Ejemplos:
-
-- `LIM-01`
-- `LIM-03`
-
-```bash
-python ejecutar_matriz.py \
-  --matriz matriz_modelo \
-  --url http://127.0.0.1:8000
-```
-
----
-
-## Paso 7. Falla controlada y Plan B
-
-Explicar comportamiento cuando:
-
-```text
-MODELO=real
-```
-
-no está disponible.
-
-Resultado esperado:
-
-```text
-503 Service Unavailable
-```
-
-o uso de:
-
-```text
-PERMITIR_RESPALDO=1
-```
-
-Como respaldo rápido:
-
-```bash
-python mirar.py GET /salud
-```
-
-Al finalizar:
-
-```bash
-docker compose down
-```
-
-### Plan B
-
-Si ocurre un problema de:
-
-- Red
-- Puerto
-- Docker
-- Entorno local
-
-mostrar capturas y salidas almacenadas del último ensayo y continuar la defensa sin detener la presentación.
-
----
-
-# 5. Cierre (1 min | ~105 palabras)
-
-CredIA entrega una evaluación crediticia simulada de extremo a extremo:
-
-- API
-- Interfaz web
-- Docker
-- Pruebas automatizadas
-- Auditoría de secretos
-- Matriz de riesgos
-- Trazabilidad
-
-La decisión central del proyecto es simple:
-
-> Cuando existe ambigüedad, alerta amarilla o falta de respaldo, el sistema se detiene o declara explícitamente la limitación en lugar de inventar una respuesta.
-
-Quedo disponible para responder preguntas y revisar la evidencia técnica del repositorio.
+Quedo disponible para sus preguntas.

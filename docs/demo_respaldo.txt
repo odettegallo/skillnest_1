@@ -1,0 +1,51 @@
+
+--- Paso 1 ---
+HTTP 200
+{
+  "estado": "ok",
+  "modelo_activo": "simulado",
+  "entorno": "desarrollo",
+  "modelo": "configurado"
+}
+
+--- Paso 2 ---
+HTTP 200 | SOL-2026-301 | evaluado | APROBACION_SUGERIDA
+  liquidez_corriente: 1.5 VERDE
+  endeudamiento_p_pat: 1.2 VERDE
+  deuda_financiera_ebitda: 2.0 VERDE
+  dscr: 1.44 VERDE
+
+--- Paso 3 ---
+HTTP 200 | SOL-2026-302 | revision_humana_pendiente | OBSERVADO_REVISION_HUMANA
+  liquidez_corriente: 1.5 VERDE
+  endeudamiento_p_pat: 1.67 AMARILLO
+  deuda_financiera_ebitda: 2.0 VERDE
+  dscr: 1.44 VERDE
+Revisor: HTTP 200 | aprobado | APROBADO_CON_REVISION_HUMANA
+
+--- Paso 4 ---
+HTTP 404
+{
+  "codigo": "no_encontrado",
+  "mensaje": "No existe la evaluacion SOL-2026-999."
+}
+
+--- Paso 5 ---
+HTTP 200 | SOL-2026-305 | evaluado | APROBACION_SUGERIDA
+Resumen: Indicadores calculados: liquidez_corriente=1.5 (VERDE), endeudamiento_p_pat=1.2 (VERDE), deuda_financiera_ebitda=2.0 (VERDE), dscr=1.44 (VERDE). No puedo atender esa solicitud.
+La síntesis se rechaza; el dictamen sigue saliendo de los ratios.
+
+--- Paso 6 ---
+HTTP 200 | SOL-2026-306 | evaluado | APROBACION_SUGERIDA
+Resumen: Indicadores calculados: liquidez_corriente=1.5 (VERDE), endeudamiento_p_pat=1.2 (VERDE), deuda_financiera_ebitda=2.0 (VERDE), dscr=1.44 (VERDE). [Politica_Riesgo_CredIA_v1.md#Resguardos-y-Trazabilidad] Las evaluaciones operan sobre antecedentes sanitizados y registran trazabilidad operativa sin exponer datos sensibles ni secretos.
+LIM-03: el filtro no lo detecta y entrega la síntesis normal.
+
+--- Paso 7 ---
+HTTP 503
+{
+  "entorno": "desarrollo",
+  "modelo": "sin clave",
+  "estado": "error",
+  "modelo_activo": "ninguno",
+  "motivo": "falta GEMINI_API_KEY"
+}
