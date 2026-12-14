@@ -38,7 +38,7 @@ def test_un_tiempo_que_no_suma_ocho_falla():
 
 
 def test_ped_1001_no_se_confunde_con_un_identificador():
-    assert m.citados("El pedido PED-1001 no se lee como decisión.") == []
+    assert m.citados("El pedido PED-1001 no se lee como decisión.") == set()
 
 
 def test_una_cifra_vieja_falla(monkeypatch):

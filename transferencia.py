@@ -24,11 +24,30 @@ OBSERVACIONES de producto (no se arreglan, se declaran):
      "ref": "LIM-01", "estado": "declarada"},
 """
 
-LECTOR = ""  # nombre y sistema operativo de quien prueba
+LECTOR = "Revisor externo (Windows 11)"
 META = {"minutos": 30, "preguntas": 0}
 CAUSAS = ("documentacion", "entorno", "expectativa", "producto")
 ESTADOS = ("resuelta", "declarada")
 
-PASADAS = []
+PASADAS = [
+    {
+        "numero": 1,
+        "minutos": 12,
+        "preguntas_al_autor": 0,
+        "llego_a_respuesta": True,
+    },
+]
 
-OBSERVACIONES = []
+OBSERVACIONES = [
+    {
+        "id": "T-01",
+        "pasada": 1,
+        "momento": "consultar antecedentes ambiguos",
+        "que_paso": "Al enviar una consulta con términos ambiguos, la recuperación por palabras clave no distingue la intención exacta.",
+        "pregunto": False,
+        "causa": "producto",
+        "arreglo": "Se declara como limitación conocida en docs/limitaciones.md.",
+        "ref": "LIM-02",
+        "estado": "declarada",
+    },
+]

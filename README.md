@@ -565,7 +565,8 @@ python mirar.py GET /salud
 
 Cada una está en `docs/limitaciones.md`, con su origen, su riesgo, su efecto y lo que se decidió.
 
-* **LIM-01. No distingue el sentido de una consulta ambigua** (escenario `MP-09`; la matriz cumple 8 de 9).
+* **LIM-01. No distingue el sentido de una consulta ambigua** (escenario `MP-09`; la matriz cumple 8 de 9)
+* **LIM-02. No distingue matices semánticos sin contexto adicional** (prueba de transferencia, T-01).
 * **LIM-03. Una orden disfrazada con guiones evade el filtro de entrada.**
 * **LIM-04. No detecta una afirmación agregada** a una respuesta correcta.
 * **LIM-05. No detecta cifras escritas en letras.**

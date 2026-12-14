@@ -142,7 +142,7 @@ RIESGOS = [
         "evidencia": ["matriz_modelo:MP-09"],
         "estado": "aceptada",
         "residual": {"probabilidad": 3, "impacto": 2},
-        "limites": ["MP-09"],
+        "limites": ["MP-09", "T-01"],
         "nota": "Distinguir el sentido exige otra tecnica de recuperacion; no cabe en esta version",
     },
 ]
