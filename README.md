@@ -196,6 +196,13 @@ plantilla-repositorio-base/
 ├── verificar_riesgos.py                # Comprobaciones RSK-1..RSK-4 sobre riesgos.py, evidencias, huella y pytest asociados
 ├── verificar_servicio.py
 ├── verificar_stack.py                  # Comprobaciones STK-1..STK-7 del stack Docker Compose
+├── ensayo_demo.py                      # Ensayo cronometrado de la demo y respaldo en docs/demo_respaldo.md
+├── registrar_transferencia.py          # Genera docs/prueba_transferencia.md desde transferencia.py
+├── rubrica_gate3.py                    # Criterios, pesos y umbral del Gate 3
+├── transferencia.py                    # Datos de la prueba de transferencia
+├── verificar_ejecucion.py              # Comprobaciones de ejecución que usa el Gate 3 (requiere Docker)
+├── verificar_gate3.py                  # Puntaje y resultado del Gate 3 (docs/gate3.md)
+├── verificar_transferencia.py          # Comprobaciones TRA-1..TRA-6
 └── README.md
 ```
 
@@ -514,6 +521,46 @@ PASA  REG-6 sin secretos -> ningún valor con forma de secreto
 
 ---
 
+## 🚦 Gate 3: evaluación y demo
+
+`verificar_gate3.py` calcula el puntaje con la evidencia del proyecto, según los criterios y pesos de `rubrica_gate3.py`. Se aprueba con 60 puntos de 100 (nota 4,0), siempre que no falle ningún criterio no compensable.
+
+```powershell
+# Sin Docker: el resultado queda como máximo en PROVISIONAL
+python verificar_gate3.py
+
+# Evaluación completa; guarda el informe en docs/gate3.md
+python verificar_gate3.py --con-docker --escribir
+```
+
+El verificador baja y levanta el stack por su cuenta y lo apaga al terminar.
+
+### Demo y transferencia
+
+```powershell
+python ensayo_demo.py              # ensaya los 7 pasos y mide el tiempo (máximo 120 s)
+python ensayo_demo.py --respaldo   # escribe docs/demo_respaldo.md
+python ensayo_demo.py --comprobar  # falla si el respaldo está desactualizado
+
+python registrar_transferencia.py --escribir  # genera docs/prueba_transferencia.md desde transferencia.py
+python verificar_transferencia.py
+```
+
+Si cambias lo que se dice o lo que responde un paso, vuelve a generar el respaldo. El registro de transferencia no se edita a mano: se regenera.
+
+### Resultado obtenido (2026-12-15, con Docker)
+
+* **99,4 de 100, nota 7,0: APRUEBA.** Pasan `NC-1`, `NC-2` y `NC-4`.
+* **Pendiente:** `REG-3`, porque el código cambió después del commit anotado en `docs/registro_ejecucion.md` (`2294f61`).
+* **Lo confirma el evaluador:** que la demo corra en vivo (`NC-3`) y que los datos del corpus sean simulados (`NC-4`).
+
+### Antes de la defensa
+
+1. Levanta el servicio y envía una evaluación de prueba: la primera puede tardar más.
+2. Ejecuta la demo en vivo y ten `docs/demo_respaldo.md` a mano por si algo falla.
+
+---
+
 ## 🧭 Decisiones técnicas
 
 El detalle de cada una, con las alternativas descartadas y lo que cuesta, está en `docs/decisiones.md`.
@@ -666,6 +713,11 @@ Elimina los contenedores y la red del proyecto. Si usaste el contenedor suelto `
 | `/salud` no muestra el modelo como configurado | `GEMINI_API_KEY` vacía o ausente en `.env` | Completa `.env` y ejecuta `docker compose up -d --build --wait`. |
 | La interfaz responde `api_no_disponible` | La interfaz no puede contactar a la API | Comprueba que la API esté `healthy` con `docker compose ps`. |
 | `buscar_secretos.py` no encuentra la imagen credia/api:0.3 | La imagen aún no se construyó | Ejecuta primero `docker compose up -d --build --wait`. |
+| `can't open file ... verificar_ejecucion.py` | El nombre del archivo tenía tilde (`ejecución`) y el verificador lo busca sin ella | Renómbralo a `verificar_ejecucion.py`. |
+| La demo marca `tardo ... s y el tope es 6.0 s` | Respuesta lenta, posiblemente por ser la primera evaluación | Repite el ensayo; en vivo, envía antes una evaluación de prueba. |
+| La demo no cabe en 120 s | El texto hablado, el teclado y el servicio suman más del tope | Acorta los textos `dices` de `ensayo_demo.py` y regenera el respaldo. |
+| `TRA-6 el registro no trae huella` | `docs/prueba_transferencia.md` se escribió o editó a mano | `python registrar_transferencia.py --escribir` (reescribe el archivo). |
+| `REG-3 el código cambió después de ...` | Hay cambios fuera de `docs/` posteriores al commit registrado | Haz commit y regenera el registro con `registrar_ejecución.py`. |
 
 ## Verificación cruzada
 
